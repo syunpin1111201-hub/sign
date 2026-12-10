@@ -1339,7 +1339,8 @@ function tdLoad(force) {
 function tdItems(sh) {
   var P = TD || {}, L = [], am = sh === '早班';
   var ok = function (x) { return x ? '✓ ' + esc(x.who || '') + (x.t ? ' ' + esc(x.t) : '') : ''; };
-  if (!am) L.push({ k: 'tea', n: '留茶湯', s: '22:30 前算好收店要留多少', done: P.tea && P.tea.done, d: P.tea && P.tea.done ? ok(P.tea) : '', go: "go('tea')" });
+  // 12/10 拿掉「留茶湯」：填剩量的送出鈕 11/12 已拿掉（teaSave 沒地方叫），這項永遠還沒；員工實際要做的是下面「冰箱茶湯時間」
+  if (false) L.push({ k: 'tea', n: '留茶湯', s: '22:30 前算好收店要留多少', done: P.tea && P.tea.done, d: P.tea && P.tea.done ? ok(P.tea) : '', go: "go('tea')" });
   L.push({ k: 'fr', n: '冰箱茶湯時間', s: am ? '盤點時 key 冰箱每桶時間' : '下班回拍時 key 冰箱每桶時間', done: !!(P.fr && P.fr[sh]), d: ok(P.fr && P.fr[sh]), go: "go('tea')" });
   L.push({ k: 'pd', n: sh + '盤點', s: '店裡有人送出就算完成', done: !!(P.pd && P.pd[sh]), d: ok(P.pd && P.pd[sh]), go: "go('pd')" });
   var C = P.clean;
