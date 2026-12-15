@@ -120,6 +120,7 @@ textarea{width:100%;height:150px;border:1px solid #e0d2bf;border-radius:10px;pad
   <div class="card" id="ldc" style="display:none;margin-top:14px"></div>
   <div id="btd" style="display:none"><div class="sec2" id="btdh"></div><div class="card" id="btdl"></div></div>
   <div id="btl" style="display:none"><div class="sec2">常用</div><div class="card" style="display:flex;gap:8px;flex-wrap:wrap"><span class="chip f" onclick="tool('grant')">🏖️ 多劃假</span><span class="chip f" onclick="tool('slip')">💵 簽收單</span><span class="chip f" onclick="tool('loan')">💳 借支單</span><span class="chip f" onclick="tool('exam')">📝 開考試</span></div></div>
+  <div id="spc" style="display:none"><div class="sec2">🔍 現場抽查 <small style="color:var(--mu);font-weight:400">只有你看得到</small></div><div class="card" id="spb">讀取中…</div></div>
   <div class="grid">
     <div class="t" onclick="go('lv')"><span class="badge" id="b1" style="display:none">1</span><span class="e">📅</span><b>劃假</b><small id="c1">　</small></div>
     <div class="t" onclick="go('sc')"><span class="e">🗓️</span><b>我的班表</b><small id="c2">　</small></div>
@@ -1570,7 +1571,8 @@ function rvDepSend(force, ow) {
 function bossRender() {
   var B = DATA && DATA.boss, nv = document.querySelector('.nav div[data-v=ex]') || document.querySelector('.nav div[data-v=kh]');
   if (nv) { nv.setAttribute('data-v', B ? 'kh' : 'ex'); nv.innerHTML = B ? '<i>📊</i>考核' : '<i>📝</i>考試'; }
-  $('btd').style.display = B ? '' : 'none'; $('btl').style.display = B ? '' : 'none'; $('navq').style.display = B ? '' : 'none';
+  $('btd').style.display = B ? '' : 'none'; $('btl').style.display = B ? '' : 'none'; $('navq').style.display = B ? '' : 'none'; $('spc').style.display = B ? '' : 'none';
+  if (B && (!SP.t || Date.now() - SP.t > 60000)) spLoad();   // 12/15 現場抽查
   if (B && !$('qps').innerHTML) $('qps').innerHTML = nameSel('qN'); qHist();
   if (!B) return;
   var now = new Date(), dn = now.getDate(), last = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
@@ -1586,6 +1588,53 @@ function bossRender() {
       '<span class="st ' + c + '" onclick="tdDone(' + i + ')">' + lab + '</span></div>';
   }).join('') || '<div style="color:var(--mu)">還沒有待辦（老闆管理中心「46_可樂每月待辦」可以加）</div>';
   khRender();
+}
+// ---------- 12/15 現場抽查（可樂首頁）：選店、類別、算誰的，記到老闆管理中心 44_清潔抽查；幹部考核 A「現場抽查」自動扣分 ----------
+var SP = { s: '', c: '清潔', w: '', x: '', d: null, t: 0, busy: false, del: 0 };
+var SP_CAT = ['清潔', '出杯/SOP', '服務', '備料/庫存', '茶湯', '器具', '儀容', '其他'];
+function spS() { return SP.s || (U.s === 'fs' ? 'fs' : 'rh'); }
+function spQ() { return 'op=spot&s=' + U.s + '&n=' + encodeURIComponent(U.n) + '&tok=' + U.tok + '&st=' + (spS() === 'fs' ? encodeURIComponent('鳳山') : encodeURIComponent('熱河')); }
+function spLoad() {
+  SP.t = Date.now();
+  api(spQ()).then(function (j) { if (j.ok) { SP.d = j; spRender(); } else $('spb').innerHTML = '<span style="color:var(--mu)">' + esc(j.err || '讀不到，按 ↻ 更新再試') + '</span>'; })
+    .catch(function () { SP.t = 0; $('spb').innerHTML = '<span style="color:var(--mu)">網路不穩，按 ↻ 更新再試</span>'; });
+}
+function spSw(k) { if (SP.s === k) return; SP.s = k; SP.w = ''; SP.d = null; SP.del = 0; $('spb').innerHTML = '讀取中…'; spLoad(); }
+function spChip(on, txt, fn) { return '<span class="chip' + (on ? ' f' : '') + '" onclick="' + fn + '">' + esc(txt) + '</span>'; }
+function spRender() {
+  var d = SP.d, h = '';
+  h += '<div>' + spChip(spS() === 'rh', '熱河', "spSw('rh')") + spChip(spS() === 'fs', '鳳山中山', "spSw('fs')") + '</div>';
+  if (!d) { $('spb').innerHTML = h + '<div style="color:var(--mu);margin-top:8px">讀取中…</div>'; return; }
+  h += '<div style="font-size:13px;color:var(--mu);margin-top:8px">哪一類</div><div>' + SP_CAT.map(function (c) { return spChip(SP.c === c, c, "SP.c='" + c + "';spRender()"); }).join('') + '</div>';
+  h += '<div style="font-size:13px;color:var(--mu);margin-top:8px">算誰的（全店＝這間店幹部、儲備都扣）</div><div>' + spChip(!SP.w, '全店', "SP.w='';spRender()") +
+    (d.names || []).map(function (n) { return spChip(SP.w === n, n, "SP.w='" + esc(n) + "';spRender()"); }).join('') + '</div>';
+  h += '<input id="spx" style="width:100%;box-sizing:border-box;margin-top:10px;padding:9px 10px;border:1px solid var(--ln);border-radius:10px;font-size:15px" placeholder="哪裡有問題，例：冰箱沒擦、珍珠煮太久" value="' + esc(SP.x).replace(/"/g, '&quot;') + '" oninput="SP.x=this.value">';
+  h += '<div style="display:flex;gap:8px;margin-top:8px"><span onclick="spSend(1)" style="flex:1;text-align:center;padding:10px;border-radius:10px;background:#e8f3df;color:#2f6b12;border:1px solid #9cc47a;font-weight:700">✓ 沒問題</span>' +
+    '<span onclick="spSend(0)" style="flex:1;text-align:center;padding:10px;border-radius:10px;background:#fdecea;color:#a32d2d;border:1px solid #f09595;font-weight:700">⚠ 有問題</span></div>';
+  var L = d.list || [], bad = L.filter(function (x) { return !x.ok; });
+  var sc = (d.names || []).map(function (n) { var k = bad.filter(function (x) { return !x.w || x.w === '全店' || x.w === n; }).length; return n + ' ' + Math.max(0, d.max - k) + '/' + d.max; });
+  h += '<div style="border-top:1px solid var(--ln);margin-top:12px;padding-top:8px;font-size:13px"><div style="color:var(--mu)">本期 ' + esc(d.period) + '：抽查 ' + L.length + ' 次，有問題 ' + bad.length + ' 次' + (sc.length ? '<br>考核分數：' + esc(sc.join('、')) : '') + '</div>';
+  h += L.map(function (x) {
+    return '<div style="display:flex;gap:8px;align-items:flex-start;padding:5px 0;border-bottom:1px dashed var(--ln)"><span style="flex:1"><b style="margin:0;color:' + (x.ok ? '#2f6b12' : '#a32d2d') + '">' + (x.ok ? '✓' : '⚠') + '</b> ' + esc(x.d + ' ' + x.c + (x.w && x.w !== '全店' ? '・' + x.w : '・全店')) +
+      (x.x ? '<br><span style="color:var(--mu)">' + esc(x.x) + '</span>' : '') + '</span>' +
+      (SP.del === x.r ? '<span class="chip f" style="margin:0;background:#a32d2d;border-color:#a32d2d" onclick="spDel(' + x.r + ')">確定刪除</span>' : '<span style="color:var(--mu);padding:0 4px" onclick="SP.del=' + x.r + ';spRender()">✕</span>') + '</div>';
+  }).join('') + '</div>';
+  $('spb').innerHTML = h;
+}
+function spSend(ok) {
+  if (SP.busy) return;
+  var x = (($('spx') && $('spx').value) || '').trim();
+  if (!ok && !x) { bar('先寫哪裡有問題', 2000); $('spx').focus(); return; }
+  SP.busy = true; bar('記錄中…');
+  api(spQ() + '&act=set&ok=' + (ok ? 1 : 0) + '&c=' + encodeURIComponent(SP.c) + '&w=' + encodeURIComponent(SP.w) + '&x=' + encodeURIComponent(x)).then(function (j) {
+    SP.busy = false;
+    if (j.ok) { SP.d = j; SP.x = ''; SP.del = 0; spRender(); bar(ok ? '已記：沒問題' : '已記：有問題（幹部考核會扣分）', 2200); } else bar(j.err || '沒存到，請再按一次', 2500);
+  }).catch(function () { SP.busy = false; bar('網路不穩，請再按一次', 2500); });
+}
+function spDel(r) {
+  if (SP.busy) return; SP.busy = true; bar('刪除中…');
+  api(spQ() + '&act=del&r=' + r).then(function (j) { SP.busy = false; SP.del = 0; if (j.ok) { SP.d = j; spRender(); bar('已刪除', 1500); } else bar(j.err || '刪不掉', 2500); })
+    .catch(function () { SP.busy = false; bar('網路不穩，請再按一次', 2500); });
 }
 // ---------- 可樂常用：多劃假、簽收單、借支單 ----------
 var TL = '';
