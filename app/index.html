@@ -1439,8 +1439,8 @@ function devNeed() { if (DEV() && !DEVW) { bar('公務機請先選是誰填的',
 // ---------- 營收回報（11/17）：早班、晚班報表全部員工都能填；入庫只有幹部、儲備 ----------
 var RV = null, RVK = 'am', RVD = '', RVW = 0;
 var RV_F = {
-  am: [['sales', '銷售總額'], ['disc', '總折扣讓'], ['uber', 'UberEats'], ['panda', 'Foodpanda'], ['lp', 'LINE Pay'], ['web', '線上點'], ['exp', '門市支出'], ['note', '支出備註'], ['cash', '實際現有現金'], ['cups', '銷售杯數']],
-  pm: [['sales', '銷售總額'], ['disc', '總折扣讓'], ['uber', 'UberEats'], ['panda', 'Foodpanda'], ['lp', 'LINE Pay'], ['web', '線上點'], ['exp', '門市支出'], ['note', '支出備註'], ['cash', '實際現有現金'], ['pmRev', '晚班營業額'], ['pmCups', '晚班杯數']]
+  am: [['sales', '銷售總額'], ['disc', '總折扣讓'], ['uber', 'UberEats'], ['panda', 'Foodpanda'], ['lp', 'LINE Pay'], ['web', '線上點'], ['exp', '門市支出'], ['note', '支出備註'], ['cash', '實際現有現金'], ['cups', '銷售杯數'], ['inv', '作廢發票張數']],   // 12/16 作廢發票張數
+  pm: [['sales', '銷售總額'], ['disc', '總折扣讓'], ['uber', 'UberEats'], ['panda', 'Foodpanda'], ['lp', 'LINE Pay'], ['web', '線上點'], ['exp', '門市支出'], ['note', '支出備註'], ['cash', '實際現有現金'], ['pmRev', '晚班營業額'], ['pmCups', '晚班杯數'], ['inv', '作廢發票張數']]
 };
 function rvN(x) { var n = Number(String(x == null ? '' : x).replace(/[,\s]/g, '')); return isNaN(n) ? 0 : n; }
 function rvC(n) { return Math.round(n).toLocaleString(); }
