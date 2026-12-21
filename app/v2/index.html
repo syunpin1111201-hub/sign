@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>我喜歡上班</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.19.0/dist/tabler-icons.min.css">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, "PingFang TC", "Microsoft JhengHei", sans-serif; background: #185FA5; color: #1a1a1a; min-height: 100vh; }
+  .scr { display: none; min-height: 100vh; padding: 28px 18px; }
+  .scr.on { display: block; }
+  .hd { text-align: center; color: #fff; margin: 18px 0 22px; }
+  .hd .brand { font-size: 13px; opacity: .85; letter-spacing: 2px; }
+  .hd h1 { font-size: 26px; margin: 6px 0 0; }
+  .hd .ti { font-size: 40px; color: #FAC775; }
+  .card { background: #fff; border-radius: 16px; padding: 20px; max-width: 420px; margin: 0 auto; box-shadow: 0 6px 20px rgba(0,0,0,.15); }
+  .lbl { font-size: 14px; color: #555; margin: 14px 0 8px; display: flex; align-items: center; gap: 6px; }
+  .lbl:first-child { margin-top: 0; }
+  .stores { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .store-btn { border: 2px solid #E6E6E6; background: #fff; border-radius: 12px; padding: 16px 8px; font-size: 16px; cursor: pointer; text-align: center; }
+  .store-btn .ti { font-size: 22px; display: block; margin-bottom: 4px; color: #185FA5; }
+  .store-btn.sel { border-color: #FAC775; background: #FAC775; color: #1a1a1a; font-weight: 600; }
+  select, input { width: 100%; font-size: 17px; padding: 13px 12px; border: 1.5px solid #D8D8D8; border-radius: 10px; background: #fff; font-family: inherit; }
+  select:disabled { background: #F4F4F4; color: #999; }
+  .btn { width: 100%; margin-top: 18px; padding: 15px; font-size: 17px; font-weight: 600; background: #FAC775; color: #1a1a1a; border: none; border-radius: 12px; cursor: pointer; }
+  .btn:disabled { opacity: .5; }
+  .btn.ghost { background: #fff; border: 1.5px solid #D8D8D8; }
+  .err { color: #C0392B; font-size: 14px; min-height: 20px; margin-top: 10px; text-align: center; }
+  .hint { font-size: 13px; color: #777; margin-top: 6px; line-height: 1.5; }
+  .tabs { display: flex; gap: 6px; margin-bottom: 14px; }
+  .tabs span { flex: 1; text-align: center; padding: 9px 0; border-radius: 10px; background: #EEF3F9; font-size: 14px; cursor: pointer; color: #185FA5; }
+  .tabs span.on { background: #FAC775; color: #1a1a1a; font-weight: 600; }
+  .who { color: #fff; text-align: center; font-size: 15px; opacity: .9; }
+  .who b { font-size: 19px; }
+  .pill { display: inline-block; background: #FAC775; color: #1a1a1a; border-radius: 999px; font-size: 12px; padding: 2px 10px; margin-left: 6px; vertical-align: middle; }
+  .soon { text-align: center; color: #777; padding: 30px 0; font-size: 14px; }
+</style>
+</head>
+<body>
+
+<!-- 1. 登入：選門市 → 選名字 → 密碼 -->
+<div class="scr on" id="login">
+  <div class="hd"><div class="brand">八曜和茶</div><div class="ti ti-cup"></div><h1>我喜歡上班</h1></div>
+  <div class="card">
+    <div class="lbl"><i class="ti ti-building-store"></i>門市</div>
+    <div class="stores">
+      <button class="store-btn" data-store="熱河"><span class="ti ti-building-store"></span>熱河</button>
+      <button class="store-btn" data-store="鳳山中山"><span class="ti ti-building-store"></span>鳳山中山</button>
+    </div>
+    <div class="lbl"><i class="ti ti-user"></i>名字</div>
+    <select id="name" disabled><option value="">先選門市</option></select>
+    <div id="pwWrap" style="display:none">
+      <div class="lbl"><i class="ti ti-lock"></i>密碼</div>
+      <input id="pw" type="password" autocomplete="current-password" placeholder="輸入密碼">
+      <div class="hint">第一次登入的預設密碼是生日的四碼（例：3 月 15 日 → 0315），登入後要改成自己的密碼。</div>
+    </div>
+    <div class="err" id="loginErr"></div>
+    <button class="btn" id="loginBtn" disabled>登入</button>
+  </div>
+</div>
+
+<!-- 2. 第一次登入：改密碼 -->
+<div class="scr" id="changePw">
+  <div class="hd"><div class="ti ti-lock"></div><h1>設定新密碼</h1></div>
+  <div class="card">
+    <div class="lbl">新密碼</div>
+    <input id="newPw" type="password" autocomplete="new-password" placeholder="至少 6 碼">
+    <div class="lbl">再輸入一次</div>
+    <input id="newPw2" type="password" autocomplete="new-password" placeholder="再輸入一次">
+    <div class="hint">不能用生日四碼當密碼，也不能跟預設密碼一樣。</div>
+    <div class="err" id="changeErr"></div>
+    <button class="btn" id="changeBtn">確定</button>
+  </div>
+</div>
+
+<!-- 3. 登入後首頁（功能之後逐項接上） -->
+<div class="scr" id="home">
+  <div class="hd">
+    <div class="who">歡迎，<b id="hName"></b><span class="pill" id="hRole"></span></div>
+    <div class="who" id="hStore" style="margin-top:4px"></div>
+  </div>
+  <div class="card">
+    <div class="tabs" id="viewTabs" style="display:none">
+      <span data-view="老闆">老闆</span><span data-view="幹部">幹部</span><span data-view="員工">員工</span>
+    </div>
+    <div class="soon" id="homeBody"></div>
+    <button class="btn ghost" id="logoutBtn">登出</button>
+  </div>
+</div>
+
+<script>
+const SB = 'https://ylspqmehskskhhrauwoo.supabase.co';
+const KEY = 'sb_publishable_2bQtxKJW2B3vCfyex21l8Q_z5aqWFMM';
+const $ = id => document.getElementById(id);
+const SESSION_KEY = 'v2_me';
+
+function rpc(fn, body) {
+  return fetch(SB + '/rest/v1/rpc/' + fn, {
+    method: 'POST',
+    headers: { apikey: KEY, 'Content-Type': 'application/json' },
+    body: JSON.stringify(body)
+  }).then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); });
+}
+
+function show(id) {
+  document.querySelectorAll('.scr').forEach(s => s.classList.toggle('on', s.id === id));
+  window.scrollTo(0, 0);
+}
+
+// 門市：選了之後載入名單
+let store = '';
+let loginSeq = 0;
+document.querySelectorAll('.store-btn').forEach(btn => {
+  btn.onclick = () => {
+    store = btn.dataset.store;
+    document.querySelectorAll('.store-btn').forEach(b => b.classList.toggle('sel', b === btn));
+    const sel = $('name');
+    sel.disabled = true; sel.innerHTML = '<option value="">名單載入中…</option>';
+    $('pwWrap').style.display = 'none'; $('pw').value = ''; $('loginBtn').disabled = true;
+    $('loginErr').textContent = '';
+    const seq = ++loginSeq;
+    rpc('staff_list', { p_store: store }).then(list => {
+      if (seq !== loginSeq) return;
+      sel.innerHTML = '<option value="">選擇你的名字</option>' +
+        list.map(x => `<option value="${x.id}">${x.name}</option>`).join('');
+      sel.disabled = false;
+    }).catch(() => {
+      if (seq !== loginSeq) return;
+      sel.innerHTML = '<option value="">網路不穩，請重選門市</option>';
+    });
+  };
+});
+
+// 選名字 → 出現密碼欄
+$('name').onchange = () => {
+  const has = !!$('name').value;
+  $('pwWrap').style.display = has ? 'block' : 'none';
+  $('loginBtn').disabled = !has;
+  $('loginErr').textContent = '';
+  if (has) setTimeout(() => $('pw').focus(), 50);
+};
+
+const ERR = {
+  not_found: '找不到這個人，請確認門市和名字',
+  not_enabled: '這個帳號還沒開通，請找可樂',
+  locked: '密碼錯太多次，請 10 分鐘後再試，或請可樂 / 幹部重設',
+  wrong: '密碼錯誤'
+};
+
+let me = null;
+let pendingOldPw = '';
+function saveMe(m) { me = m; localStorage.setItem(SESSION_KEY, JSON.stringify(m)); }
+
+function enterHome() {
+  const roleText = me.role || '一般員工';
+  $('hName').textContent = me.name;
+  $('hRole').textContent = roleText;
+  $('hStore').textContent = me.store;
+  const isBoss = me.role === '老闆';
+  const isSup = me.role === '幹部';
+  $('viewTabs').style.display = isBoss ? 'flex' : 'none';
+  setView(isBoss ? '老闆' : (isSup ? '幹部' : '員工'));
+  show('home');
+}
+
+// 老闆的三視角切換（之後每個視角顯示的功能不同）
+let view = '員工';
+function setView(v) {
+  view = v;
+  document.querySelectorAll('#viewTabs span').forEach(s => s.classList.toggle('on', s.dataset.view === v));
+  $('homeBody').textContent = '「' + v + '」視角的功能還在建置中';
+}
+document.querySelectorAll('#viewTabs span').forEach(s => s.onclick = () => setView(s.dataset.view));
+
+$('loginBtn').onclick = () => {
+  const id = $('name').value;
+  const pw = $('pw').value;
+  if (!id) { $('loginErr').textContent = '請選擇名字'; return; }
+  if (!pw) { $('loginErr').textContent = '請輸入密碼'; return; }
+  const btn = $('loginBtn');
+  btn.disabled = true; btn.textContent = '登入中…';
+  const name = $('name').selectedOptions[0].textContent;
+  rpc('login', { p_store: store, p_name: name, p_password: pw }).then(j => {
+    btn.disabled = false; btn.textContent = '登入';
+    if (!j.ok) { $('loginErr').textContent = ERR[j.error] || '登入失敗，請再試一次'; return; }
+    pendingOldPw = pw;   // 只留在記憶體，不存瀏覽器
+    saveMe({ id: j.id, name: j.name, store: j.store, role: j.role, mustChange: j.must_change });
+    if (j.must_change) {
+      $('newPw').value = ''; $('newPw2').value = ''; $('changeErr').textContent = '';
+      show('changePw');
+    } else {
+      enterHome();
+    }
+  }).catch(() => {
+    btn.disabled = false; btn.textContent = '登入';
+    $('loginErr').textContent = '網路不穩，請再按一次';
+  });
+};
+
+$('changeBtn').onclick = () => {
+  const a = $('newPw').value, b = $('newPw2').value;
+  if (a.length < 6) { $('changeErr').textContent = '密碼至少 6 碼'; return; }
+  if (/^[0-9]{4}$/.test(a)) { $('changeErr').textContent = '不能用生日四碼當密碼'; return; }
+  if (a !== b) { $('changeErr').textContent = '兩次輸入的密碼不一樣'; return; }
+  const btn = $('changeBtn');
+  btn.disabled = true; btn.textContent = '儲存中…';
+  rpc('change_password', { p_id: me.id, p_old: pendingOldPw, p_new: a }).then(j => {
+    btn.disabled = false; btn.textContent = '確定';
+    if (!j.ok) {
+      const msg = { wrong_old: '原密碼不對，請重新登入', too_short: '密碼至少 6 碼', birthday_like: '不能用生日四碼當密碼', not_enabled: '帳號尚未開通' };
+      $('changeErr').textContent = msg[j.error] || '儲存失敗，請再試一次';
+      return;
+    }
+    pendingOldPw = '';
+    saveMe({ ...me, mustChange: false });
+    enterHome();
+  }).catch(() => {
+    btn.disabled = false; btn.textContent = '確定';
+    $('changeErr').textContent = '網路不穩，請再按一次';
+  });
+};
+
+$('logoutBtn').onclick = () => {
+  localStorage.removeItem(SESSION_KEY);
+  me = null;
+  $('pw').value = ''; $('name').value = ''; $('pwWrap').style.display = 'none'; $('loginBtn').disabled = true;
+  document.querySelectorAll('.store-btn').forEach(b => b.classList.remove('sel'));
+  store = '';
+  $('name').disabled = true; $('name').innerHTML = '<option value="">先選門市</option>';
+  show('login');
+};
+
+// 重新開啟頁面：已登入且不需改密碼就直接進首頁
+(function boot() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null');
+    if (saved && saved.id && !saved.mustChange) { me = saved; enterHome(); }
+  } catch (e) {}
+})();
+</script>
+</body>
+</html>
