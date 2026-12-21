@@ -107,6 +107,7 @@
         <input type="search" id="fQ" placeholder="搜尋名字或員工編號">
         <label><input type="checkbox" id="fInactive" style="width:auto"> 含離職</label>
       </div>
+      <div id="pendingBox"></div>
       <div id="list"></div>
       <div id="panel"></div>
     </div>
@@ -146,7 +147,9 @@ const MSG = {
   store_invalid: '門市不正確',
   already_resigned: '這位員工已經是離職狀態',
   not_resigned: '這位員工目前不是離職狀態，不能復職',
-  not_active: '只有在職員工可以異動薪資'
+  not_active: '只有在職員工可以異動薪資',
+  already_requested: '這位員工已經有待審的離職單',
+  not_pending: '這張離職單已經處理過了'
 };
 const errText = e => MSG[e.code] || '操作失敗，請再試一次';
 
@@ -284,18 +287,47 @@ function loadStaff() {
     if (seq !== loadSeq) return;
     LIST = rows;
     renderList();
+    loadPending();
   }).catch(e => {
     if (seq !== loadSeq) return;
     if (e.code === 'forbidden') { alert(errText(e)); logout(); return; }
     $('list').innerHTML = '<div class="empty">' + esc(errText(e)) + '</div>';
   });
 }
+let PENDING = [], PENDING_IDS = new Set();
+function loadPending() {
+  rpc('list_resign_requests', { p_token: ME.token, p_store: storeFilter() }).then(rows => {
+    PENDING = rows; PENDING_IDS = new Set(rows.map(r => r.employee_id));
+    renderPending(); renderList();
+  }).catch(() => { PENDING = []; PENDING_IDS = new Set(); renderPending(); });
+}
+function renderPending() {
+  if (!PENDING.length) { $('pendingBox').innerHTML = ''; return; }
+  $('pendingBox').innerHTML = `<div class="sec"><span>待審離職單（${PENDING.length}）</span></div>` + PENDING.map(r => `
+    <div class="item">
+      <div class="nm">${esc(r.name)}<span class="pill">待審</span></div>
+      <div class="sub">${esc(r.employee_id)} · ${esc(r.store)} · 離職日 ${esc(r.leave_date)}<br>原因：${esc(r.reason || '未填')} · 申請人 ${esc(r.requested_by_name)}</div>
+      ${isOwner() ? `<div class="actions"><button class="btn small" data-rq="approve" data-id="${r.id}">同意離職</button><button class="btn small ghost" data-rq="reject" data-id="${r.id}">退回</button></div>` : ''}
+    </div>`).join('') + '<div style="height:8px"></div>';
+  $('pendingBox').querySelectorAll('[data-rq]').forEach(b => b.onclick = () => decideResign(b.dataset.rq, Number(b.dataset.id)));
+}
+function decideResign(kind, id) {
+  if (kind === 'approve') {
+    if (!confirm('確定同意這張離職單？同意後該員工會變成離職。')) return;
+    rpc('approve_resign', { p_token: ME.token, p_request_id: id }).then(refreshAfterChange).catch(e => alert(errText(e)));
+  } else {
+    const note = prompt('退回原因（可空）', '');
+    if (note === null) return;
+    rpc('reject_resign', { p_token: ME.token, p_request_id: id, p_note: note || null }).then(refreshAfterChange).catch(e => alert(errText(e)));
+  }
+}
+
 function renderList() {
   if (!LIST.length) { $('list').innerHTML = '<div class="empty">沒有符合的員工</div>'; return; }
   $('list').innerHTML = LIST.map(x => {
     const active = x.status === '在職' || x.status === '留職停薪';
     return `<div class="item" data-id="${esc(x.id)}">
-      <div class="nm">${esc(x.name)}<span class="pill ${active ? '' : 'off'}">${esc(x.status)}</span></div>
+      <div class="nm">${esc(x.name)}<span class="pill ${active ? '' : 'off'}">${esc(x.status)}</span>${PENDING_IDS.has(x.id) ? '<span class="pill">離職待審</span>' : ''}</div>
       <div class="sub">${esc(x.id)} · ${esc(x.store)} · ${esc(x.category || '')} · ${esc(x.grade || '未設定等級')}<br>到職 ${esc(x.hire_date || '')}${x.leave_date ? ' · 離職 ' + esc(x.leave_date) : ''}</div>
     </div>`;
   }).join('');
@@ -312,8 +344,9 @@ function openDetail(id) {
   const active = x.status === '在職' || x.status === '留職停薪';
   const salary = x.current_salary != null ? Number(x.current_salary).toLocaleString() : '';
   const btns = [];
-  if (active && canAdmin()) btns.push(`<button class="btn small danger" data-act="resign">離職</button>`);
-  if (!active && canAdmin()) btns.push(`<button class="btn small" data-act="rehire">復職</button>`);
+  if (active && isOwner()) btns.push(`<button class="btn small danger" data-act="resign">離職</button>`);
+  if (active && !isOwner() && !PENDING_IDS.has(x.id)) btns.push(`<button class="btn small danger" data-act="request">申請離職</button>`);
+  if (!active && isOwner()) btns.push(`<button class="btn small" data-act="rehire">復職</button>`);
   if (active && isOwner()) btns.push(`<button class="btn small" data-act="salary">薪資 / 等級異動</button>`);
   $('panel').innerHTML = `<div class="panel">
     <div class="sec"><span>${esc(x.name)}</span><button class="btn small ghost" data-act="close">關閉</button></div>
@@ -337,6 +370,7 @@ function openDetail(id) {
     const a = b.dataset.act;
     if (a === 'close') $('panel').innerHTML = '';
     else if (a === 'resign') formResign(x);
+    else if (a === 'request') formRequestResign(x);
     else if (a === 'rehire') formRehire(x);
     else if (a === 'salary') formSalary(x);
   });
@@ -367,6 +401,16 @@ function formResign(x) {
     const d = $('fDate').value;
     if (!d) return Promise.reject(Object.assign(new Error('x'), { code: 'name_required' }));
     return rpc('staff_resign', { p_token: ME.token, p_id: x.id, p_leave: d, p_reason: $('fReason').value.trim() || null });
+  }, refreshAfterChange);
+}
+
+function formRequestResign(x) {
+  formBox('離職單（送老闆同意後生效）', `${fieldDate('離職日', 'fDate', today())}
+    <div class="lbl">離職原因</div><input id="fReason" placeholder="例：個人因素">`, 'fSubmit', '送出離職單');
+  submitWith('fSubmit', () => {
+    const d = $('fDate').value;
+    if (!d) return Promise.reject(Object.assign(new Error('x'), { code: 'name_required' }));
+    return rpc('request_resign', { p_token: ME.token, p_id: x.id, p_leave: d, p_reason: $('fReason').value.trim() || null });
   }, refreshAfterChange);
 }
 
