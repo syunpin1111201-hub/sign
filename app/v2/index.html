@@ -119,6 +119,15 @@
       <div id="panel"></div>
     </div>
     <div id="resignView" style="display:none"><div id="pendingBox"></div></div>
+    <div id="pubView" style="display:none">
+      <div class="sec"><span>發布班表</span></div>
+      <div class="lbl">門市</div><div class="sub" id="pubStore"></div>
+      <div class="lbl">起日</div><input type="date" id="pubStart">
+      <div class="lbl">迄日</div><input type="date" id="pubEnd">
+      <div class="err" id="pubErr"></div>
+      <button class="btn" id="pubBtn">發布班表</button>
+      <div class="sub" id="pubMsg" style="margin-top:10px"></div>
+    </div>
 
     <div id="otherView" class="soon"></div>
     <button class="btn ghost" id="logoutBtn">登出</button>
@@ -246,7 +255,7 @@ function enterHome() {
 let VIEW = '員工';
 const MODS = {
   '員工資料': ['員工主檔', '離職待完成'],
-  '排班': ['今日班表', '班表'],
+  '排班': ['發布班表', '今日班表', '班表'],
   '請假': ['請假申請', '請假審核'],
   '考核': ['果汁考', '茶譜考', '考試紀錄', '補考', '打考核', '月考核', '考核資料', '黑紅榜'],
   '清潔': ['進度', '檢查', '細項', '月封存'],
@@ -273,12 +282,60 @@ function setView(v) {
   $('subTabs').style.display = manage ? 'flex' : 'none';
   if (manage) { renderMods(); renderSubs(); }
   const isStaff = manage && MOD === '員工資料';
+  const isPub = manage && MOD === '排班' && SUB === '發布班表';
   $('staffView').style.display = isStaff && SUB === '員工主檔' ? 'block' : 'none';
   $('resignView').style.display = isStaff && SUB === '離職待完成' ? 'block' : 'none';
-  $('otherView').style.display = isStaff ? 'none' : 'block';
+  $('pubView').style.display = isPub ? 'block' : 'none';
+  $('otherView').style.display = (isStaff || isPub) ? 'none' : 'block';
   $('otherView').textContent = manage ? '「' + MOD + '・' + SUB + '」建置中' : '「' + v + '」視角的功能還在建置中';
   if (isStaff && SUB === '員工主檔') initStaff();
   if (isStaff && SUB === '離職待完成') loadPending();
+  if (isPub) initPub();
+}
+
+// ---------- 發布班表 ----------
+// 部署 Apps Script 後，把網址貼在這裡（見 app/v2/apps-script/schedule.gs）
+const SCHEDULE_URL = '';
+function addDaysYmd(ymd, n) {
+  return new Date(Date.parse(ymd + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10);
+}
+function initPub() {
+  $('pubStore').textContent = storeFilter();
+  if (!$('pubStart').value) $('pubStart').value = today();
+  if (!$('pubEnd').value) $('pubEnd').value = addDaysYmd($('pubStart').value, 13);
+  $('pubBtn').onclick = publishShifts;
+  $('pubMsg').textContent = SCHEDULE_URL ? '' : '尚未設定發布網址（請先部署 Apps Script）';
+}
+function maxPublishId(rows) {
+  return rows.reduce((m, r) => Math.max(m, r.publish_id || 0), 0);
+}
+function publishShifts() {
+  const st = $('pubStart').value, en = $('pubEnd').value, store = storeFilter();
+  $('pubErr').textContent = '';
+  $('pubMsg').textContent = '';
+  if (!SCHEDULE_URL) { $('pubErr').textContent = '尚未設定發布網址'; return; }
+  if (!st || !en || en < st) { $('pubErr').textContent = '請確認起日和迄日'; return; }
+  const btn = $('pubBtn'); btn.disabled = true; btn.textContent = '發布中…';
+  let before = 0;
+  rpc('list_shifts', { p_token: ME.token, p_store: store, p_from: st, p_to: en })
+    .then(rows => { before = maxPublishId(rows); })
+    .catch(() => {})
+    .then(() => fetch(SCHEDULE_URL, {
+      method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' },
+      body: JSON.stringify({ token: ME.token, store, start: st, end: en })
+    }).catch(() => {}))
+    .then(() => new Promise(r => setTimeout(r, 4000)))
+    .then(() => rpc('list_shifts', { p_token: ME.token, p_store: store, p_from: st, p_to: en }))
+    .then(rows => {
+      btn.disabled = false; btn.textContent = '發布班表';
+      if (maxPublishId(rows) > before) {
+        const days = new Set(rows.map(r => r.date)).size;
+        $('pubMsg').textContent = `已發布 ${st} 至 ${en}：${days} 天，${rows.length} 筆班別。`;
+      } else {
+        $('pubMsg').textContent = '還沒看到新的發布結果，請稍後重按，或到班表試算表確認。';
+      }
+    })
+    .catch(e => { btn.disabled = false; btn.textContent = '發布班表'; $('pubErr').textContent = errText(e); });
 }
 document.querySelectorAll('#viewTabs span').forEach(s => s.onclick = () => setView(s.dataset.view));
 
