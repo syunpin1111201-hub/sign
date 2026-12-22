@@ -130,6 +130,7 @@
     </div>
 
     <div id="todayView" style="display:none"></div>
+    <div id="loanView" style="display:none"></div>
 
     <div id="otherView" class="soon"></div>
     <button class="btn ghost" id="logoutBtn">登出</button>
@@ -258,6 +259,7 @@ let VIEW = '員工';
 const MODS = {
   '員工資料': ['員工主檔', '離職待完成'],
   '排班': ['發布班表', '今日班表', '班表'],
+  '借支': ['借支總表', '新增借支'],
   '請假': ['請假申請', '請假審核'],
   '考核': ['果汁考', '茶譜考', '考試紀錄', '補考', '打考核', '月考核', '考核資料', '黑紅榜'],
   '清潔': ['進度', '檢查', '細項', '月封存'],
@@ -289,13 +291,92 @@ function setView(v) {
   $('staffView').style.display = isStaff && SUB === '員工主檔' ? 'block' : 'none';
   $('resignView').style.display = isStaff && SUB === '離職待完成' ? 'block' : 'none';
   $('pubView').style.display = isPub ? 'block' : 'none';
+  const isLoan = manage && MOD === '借支';
   $('todayView').style.display = isToday ? 'block' : 'none';
-  $('otherView').style.display = (isStaff || isPub || isToday) ? 'none' : 'block';
+  $('loanView').style.display = isLoan ? 'block' : 'none';
+  $('otherView').style.display = (isStaff || isPub || isToday || isLoan) ? 'none' : 'block';
   if (isToday) loadToday();
+  if (isLoan) loadLoan();
   $('otherView').textContent = manage ? '「' + MOD + '・' + SUB + '」建置中' : '「' + v + '」視角的功能還在建置中';
   if (isStaff && SUB === '員工主檔') initStaff();
   if (isStaff && SUB === '離職待完成') loadPending();
   if (isPub) initPub();
+}
+
+// ---------- 借支 ----------
+const LOAN_MSG = {
+  already_deducted: '這個月已經登記過扣款了',
+  already_closed: '這筆借支已經還清',
+  amount_invalid: '金額不對，請確認（不能超過剩餘金額）',
+  period_invalid: '月份格式不對',
+  invalid_kind: '借支類型不正確',
+  monthly_invalid: '每月扣款要大於 0，且不能超過借款金額'
+};
+function loanErrText(e) { return LOAN_MSG[e.code] || errText(e); }
+function loadLoan() {
+  if (SUB === '新增借支') return renderLoanNew();
+  const el = $('loanView'), store = storeFilter(), period = today().slice(0, 7);
+  el.innerHTML = `<div class="sec"><span>借支總表・${esc(store)}</span></div><div class="sub">載入中…</div>`;
+  rpc('loan_list', { p_token: ME.token, p_store: store })
+    .then(rows => {
+      const open = rows.filter(r => r.status === '進行中');
+      const monthTotal = open.reduce((s, r) => s + (r.monthly_deduction || 0), 0);
+      const card = r => `<div class="card" style="margin:8px 0"><b>${esc(r.name)}</b>　${esc(r.kind)}借支<br>`
+        + `借 ${r.amount} 元，剩 ${r.balance} 元，每月扣 ${r.monthly_deduction} 元`
+        + (r.note ? `<br><span class="sub">${esc(r.note)}</span>` : '')
+        + (isOwner() && r.status === '進行中' ? `<br><button class="btn small" data-repay="${r.id}" data-amt="${Math.min(r.monthly_deduction, r.balance)}" data-name="${esc(r.name)}">登記 ${period} 扣款</button>` : '')
+        + '</div>';
+      el.innerHTML = `<div class="sec"><span>借支總表・${esc(store)}</span></div>`
+        + `<div class="err" id="loanErr"></div>`
+        + `<div class="sub">進行中 ${open.length} 筆，${period} 應扣合計 ${monthTotal} 元</div>`
+        + (open.length ? open.map(card).join('') : '<div class="sub">目前沒有進行中的借支</div>')
+        + (rows.length > open.length ? '<div class="lbl">已還清</div>' + rows.filter(r => r.status !== '進行中').map(card).join('') : '');
+      el.querySelectorAll('[data-repay]').forEach(b => b.onclick = () => repayLoan(b.dataset.repay, +b.dataset.amt, b.dataset.name, period));
+    })
+    .catch(e => { el.innerHTML = `<div class="sec"><span>借支總表</span></div><div class="err">${esc(loanErrText(e))}</div>`; });
+}
+function repayLoan(id, amt, name, period) {
+  $('loanErr').textContent = '';
+  if (!(amt > 0)) { $('loanErr').textContent = '這筆已經沒有可扣的金額'; return; }
+  if (!confirm(`登記 ${name} ${period} 的借支扣款 ${amt} 元？`)) return;
+  rpc('loan_repay', { p_token: ME.token, p_loan_id: +id, p_period: period, p_amount: amt })
+    .then(() => loadLoan())
+    .catch(e => { const x = $('loanErr'); if (x) x.textContent = loanErrText(e); });
+}
+function renderLoanNew() {
+  const el = $('loanView'), store = storeFilter();
+  if (!isOwner()) { el.innerHTML = '<div class="sec"><span>新增借支</span></div><div class="sub">只有老闆可以新增借支</div>'; return; }
+  el.innerHTML = `<div class="sec"><span>新增借支・${esc(store)}</span></div>`
+    + `<div class="lbl">員工</div><select id="lnEmp"><option value="">載入名單中…</option></select>`
+    + `<div class="lbl">類型</div><select id="lnKind"><option value="一般">一般（下次發薪一次扣清）</option><option value="分期">分期（每月扣）</option></select>`
+    + `<div class="lbl">借款金額（元）</div><input type="number" id="lnAmt" inputmode="numeric">`
+    + `<div class="lbl" id="lnMonLbl" style="display:none">每月扣款（元）</div><input type="number" id="lnMon" inputmode="numeric" style="display:none">`
+    + `<div class="lbl">備註（選填）</div><input id="lnNote">`
+    + `<div class="err" id="loanErr"></div>`
+    + `<button class="btn" id="lnBtn">新增借支</button>`;
+  $('lnKind').onchange = () => {
+    const monthly = $('lnKind').value === '分期';
+    $('lnMonLbl').style.display = $('lnMon').style.display = monthly ? '' : 'none';
+  };
+  rpc('staff_list', { p_store: store })
+    .then(list => { $('lnEmp').innerHTML = '<option value="">選人</option>' + list.filter(x => x.id !== ME.id).map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join(''); })
+    .catch(() => { $('lnEmp').innerHTML = '<option value="">名單讀取失敗，請重新整理</option>'; });
+  $('lnBtn').onclick = () => {
+    const sel = $('lnEmp'), kind = $('lnKind').value, amt = +$('lnAmt').value;
+    const mon = kind === '分期' ? +$('lnMon').value : 0, note = $('lnNote').value.trim();
+    $('loanErr').textContent = '';
+    if (!sel.value) { $('loanErr').textContent = '請選員工'; return; }
+    if (!(amt > 0)) { $('loanErr').textContent = '請填借款金額'; return; }
+    if (kind === '分期' && !(mon > 0)) { $('loanErr').textContent = '分期請填每月扣款'; return; }
+    const name = sel.selectedOptions[0].textContent;
+    const summary = kind === '分期' ? `每月扣 ${mon} 元` : '下次發薪一次扣清';
+    if (!confirm(`新增 ${name} 的${kind}借支 ${amt} 元，${summary}？`)) return;
+    const btn = $('lnBtn'); btn.disabled = true;
+    rpc('loan_create', { p_token: ME.token, p_store: store, p_employee_id: sel.value, p_kind: kind, p_amount: amt, p_monthly: mon, p_note: note })
+      .then(() => { $('lnAmt').value = ''; $('lnMon').value = ''; $('lnNote').value = ''; $('loanErr').textContent = `已新增 ${name} 的借支`; })
+      .catch(e => { $('loanErr').textContent = loanErrText(e); })
+      .finally(() => { btn.disabled = false; });
+  };
 }
 
 // ---------- 今日班表 ----------
