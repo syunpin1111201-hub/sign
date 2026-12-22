@@ -94,6 +94,9 @@
 
 <!-- 3. 首頁 -->
 <div class="scr" id="home">
+  <div style="display:flex;justify-content:flex-end;margin-bottom:4px">
+    <select id="hSwitch" style="display:none;width:auto;padding:6px 10px"></select>
+  </div>
   <div class="hd">
     <div class="who">歡迎，<b id="hName"></b><span class="pill" id="hRole"></span></div>
     <div class="who" id="hStore" style="margin-top:4px"></div>
@@ -232,7 +235,8 @@ $('logoutBtn').onclick = logout;
 function enterHome() {
   $('hName').textContent = ME.name;
   $('hRole').textContent = ME.role || '一般員工';
-  $('hStore').textContent = ME.store;
+  $('hStore').textContent = isOwner() ? '' : ME.store;
+  renderSwitch();
   const isBoss = ME.role === '老闆', isSup = ME.role === '幹部';
   $('viewTabs').style.display = isBoss ? 'flex' : 'none';
   setView(isBoss ? '老闆' : (isSup ? '幹部' : '員工'));
@@ -263,11 +267,27 @@ document.querySelectorAll('#viewTabs span').forEach(s => s.onclick = () => setVi
 function canAdmin() { return ME.role === '老闆' || ME.role === '幹部'; }
 function isOwner() { return ME.role === '老闆'; }
 
+let CUR_STORE = '熱河';
+function renderSwitch() {
+  const sw = $('hSwitch');
+  if (!isOwner()) { sw.style.display = 'none'; return; }
+  sw.style.display = 'block';
+  sw.innerHTML = ['熱河', '鳳山中山'].map(x => `<option ${x === CUR_STORE ? 'selected' : ''}>${x}</option>`).join('');
+}
+$('hSwitch').onchange = () => setStore($('hSwitch').value);
+function setStore(st) {
+  CUR_STORE = st;
+  $('hSwitch').value = st;
+  $('fStore').value = st;
+  loadStaff();
+}
 function initStaff() {
   const fs = $('fStore');
   if (isOwner()) {
     fs.disabled = false;
-    fs.innerHTML = '<option value="">全部門市</option><option value="熱河">熱河</option><option value="鳳山中山">鳳山中山</option>';
+    fs.innerHTML = '<option value="熱河">熱河</option><option value="鳳山中山">鳳山中山</option>';
+    fs.value = CUR_STORE;
+    renderSwitch();
   } else {
     fs.disabled = true;
     fs.innerHTML = `<option value="${esc(ME.store)}">${esc(ME.store)}</option>`;
@@ -275,7 +295,7 @@ function initStaff() {
   loadGrades();
   loadStaff();
 }
-function storeFilter() { return isOwner() ? (($('fStore').value) || null) : ME.store; }
+function storeFilter() { return isOwner() ? CUR_STORE : ME.store; }
 
 function loadGrades() {
   rpc('grade_list', { p_token: ME.token }).then(g => { GRADES = g; }).catch(() => {});
@@ -348,7 +368,7 @@ function renderList() {
   }).join('');
   document.querySelectorAll('#list .item').forEach(el => el.onclick = () => openDetail(el.dataset.id));
 }
-$('fStore').onchange = loadStaff;
+$('fStore').onchange = () => setStore($('fStore').value);
 $('fInactive').onchange = loadStaff;
 let qTimer = null;
 $('fQ').oninput = () => { clearTimeout(qTimer); qTimer = setTimeout(loadStaff, 300); };
