@@ -348,6 +348,23 @@ function repayLoan(id, name) {
     .then(() => loadLoan())
     .catch(e => { const x = $('loanErr'); if (x) x.textContent = loanErrText(e); });
 }
+// 借支建立後，跳出給會計的匯款通知：用 LINE 分享到群組，或複製訊息
+function showLoanNotice(store, name, kind, amt) {
+  const msg = `【借支匯款通知】\n${store}　${name}\n${kind}借支 ${amt} 元\n請安排匯款，謝謝。`;
+  const box = $('loanNotice');
+  box.innerHTML = `<div class="card" style="margin-top:12px"><b>要通知會計匯款嗎？</b>`
+    + `<div class="sub" style="white-space:pre-wrap;margin:8px 0">${esc(msg)}</div>`
+    + `<button class="btn" id="lnShare">用 LINE 傳到群組</button> `
+    + `<button class="btn ghost" id="lnCopy">複製訊息</button> `
+    + `<button class="btn ghost" id="lnSkip">先不用</button></div>`;
+  $('lnShare').onclick = () => { location.href = 'https://line.me/R/share?text=' + encodeURIComponent(msg); };
+  $('lnCopy').onclick = () => {
+    const done = () => { $('lnCopy').textContent = '已複製'; };
+    if (navigator.clipboard) navigator.clipboard.writeText(msg).then(done, () => alert(msg));
+    else alert(msg);
+  };
+  $('lnSkip').onclick = () => { box.innerHTML = ''; };
+}
 function renderLoanNew() {
   const el = $('loanView'), store = storeFilter();
   if (!isOwner()) { el.innerHTML = '<div class="sec"><span>新增借支</span></div><div class="sub">只有老闆可以新增借支</div>'; return; }
@@ -358,7 +375,8 @@ function renderLoanNew() {
     + `<div class="lbl" id="lnMonLbl" style="display:none">每月扣款（元）</div><input type="number" id="lnMon" inputmode="numeric" style="display:none">`
     + `<div class="lbl">備註（選填）</div><input id="lnNote">`
     + `<div class="err" id="loanErr"></div>`
-    + `<button class="btn" id="lnBtn">新增借支</button>`;
+    + `<button class="btn" id="lnBtn">新增借支</button>`
+    + `<div id="loanNotice"></div>`;
   $('lnKind').onchange = () => {
     const monthly = $('lnKind').value === '分期';
     $('lnMonLbl').style.display = $('lnMon').style.display = monthly ? '' : 'none';
@@ -378,7 +396,10 @@ function renderLoanNew() {
     if (!confirm(`新增 ${name} 的${kind}借支 ${amt} 元，${summary}？`)) return;
     const btn = $('lnBtn'); btn.disabled = true;
     rpc('loan_create', { p_token: ME.token, p_store: store, p_employee_id: sel.value, p_kind: kind, p_amount: amt, p_monthly: mon, p_note: note })
-      .then(() => { $('lnAmt').value = ''; $('lnMon').value = ''; $('lnNote').value = ''; $('loanErr').textContent = `已新增 ${name} 的借支`; })
+      .then(() => {
+        $('lnAmt').value = ''; $('lnMon').value = ''; $('lnNote').value = ''; $('loanErr').textContent = `已新增 ${name} 的借支`;
+        showLoanNotice(store, name, kind, amt);
+      })
       .catch(e => { $('loanErr').textContent = loanErrText(e); })
       .finally(() => { btn.disabled = false; });
   };
