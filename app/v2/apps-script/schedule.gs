@@ -11,7 +11,7 @@ var SCHEDULE_SHEETS = {
 var SB_URL = 'https://ylspqmehskskhhrauwoo.supabase.co';
 var SB_KEY = 'sb_publishable_2bQtxKJW2B3vCfyex21l8Q_z5aqWFMM';
 var SKIP_NAMES = ['可樂', '籃可樂'];
-var OFF_CODES = ['休', '指休', '特休', '請假', '排休'];
+var OFF_CODES = ['休', '指休', '特休', '請假', '排休', '颱風假'];
 var NAME_RE = /^[\u4e00-\u9fff]{2,4}$/;
 
 function pad4_(s) {
@@ -21,9 +21,11 @@ function pad4_(s) {
 }
 
 function parseTime_(v) {
-  var m = /^(\d{3,4})\s*-\s*(\d{3,4})(補?)$/.exec(v);
+  // 時段後面可能有標記（補、加、鳳、人名字…），原樣保留
+  var m = /^(\d{3,4})\s*-\s*(\d{3,4})\s*(.*)$/.exec(v);
   if (!m) return null;
-  return { start: pad4_(m[1]), text: pad4_(m[1]) + '-' + pad4_(m[2]) + m[3] };
+  var tag = m[3].trim();
+  return { start: pad4_(m[1]), text: pad4_(m[1]) + '-' + pad4_(m[2]) + tag };
 }
 
 function ymdKey_(t) {
