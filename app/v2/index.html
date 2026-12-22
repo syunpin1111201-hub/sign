@@ -292,11 +292,13 @@ function setView(v) {
   $('resignView').style.display = isStaff && SUB === '離職待完成' ? 'block' : 'none';
   $('pubView').style.display = isPub ? 'block' : 'none';
   const isLoan = manage && MOD === '借支';
+  const isMyLoan = !manage && v === '員工';
   $('todayView').style.display = isToday ? 'block' : 'none';
-  $('loanView').style.display = isLoan ? 'block' : 'none';
-  $('otherView').style.display = (isStaff || isPub || isToday || isLoan) ? 'none' : 'block';
+  $('loanView').style.display = (isLoan || isMyLoan) ? 'block' : 'none';
+  $('otherView').style.display = (isStaff || isPub || isToday || isLoan || isMyLoan) ? 'none' : 'block';
   if (isToday) loadToday();
   if (isLoan) loadLoan();
+  if (isMyLoan) loadMyLoan();
   $('otherView').textContent = manage ? '「' + MOD + '・' + SUB + '」建置中' : '「' + v + '」視角的功能還在建置中';
   if (isStaff && SUB === '員工主檔') initStaff();
   if (isStaff && SUB === '離職待完成') loadPending();
@@ -347,6 +349,24 @@ function loadLoan() {
       el.querySelectorAll('[data-repay]').forEach(b => b.onclick = () => repayLoan(b.dataset.repay, b.dataset.name));
     })
     .catch(e => { el.innerHTML = `<div class="sec"><span>借支總表</span></div><div class="err">${esc(loanErrText(e))}</div>`; });
+}
+// 員工視角：我的借支（只讀，剩餘金額與每筆狀態）
+function loadMyLoan() {
+  const el = $('loanView');
+  el.innerHTML = `<div class="sec"><span>我的借支</span></div><div class="sub">載入中…</div>`;
+  rpc('loan_my', { p_token: ME.token })
+    .then(rows => {
+      const open = rows.filter(r => r.status === '進行中');
+      const left = open.reduce((s, r) => s + r.balance, 0);
+      const card = r => `<div class="card" style="margin:8px 0"><b>${esc(r.kind)}借支</b>　${esc(r.status)}<br>`
+        + `借 ${r.amount} 元，剩 ${r.balance} 元`
+        + (r.kind === '分期' ? `，每月扣 ${r.monthly_deduction} 元` : '，發薪時依安排扣款')
+        + (r.note ? `<br><span class="sub">${esc(r.note)}</span>` : '') + '</div>';
+      el.innerHTML = `<div class="sec"><span>我的借支</span></div>`
+        + `<div class="sub">目前還剩 ${left} 元（${open.length} 筆進行中）</div>`
+        + (rows.length ? rows.map(card).join('') : '<div class="sub">目前沒有借支紀錄</div>');
+    })
+    .catch(e => { el.innerHTML = `<div class="sec"><span>我的借支</span></div><div class="err">${esc(loanErrText(e))}</div>`; });
 }
 function repayLoan(id, name) {
   const period = $('rpm' + id).value, amt = +$('rpa' + id).value;
