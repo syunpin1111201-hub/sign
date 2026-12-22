@@ -106,6 +106,7 @@
       <span data-view="老闆">老闆</span><span data-view="幹部">幹部</span><span data-view="員工">員工</span>
     </div>
     <div class="tabs modbar" id="modTabs" style="display:none"></div>
+    <div class="tabs modbar" id="subTabs" style="display:none"></div>
 
     <div id="staffView">
       <div class="sec"><span>員工主檔</span><button class="btn small" id="btnNew">＋ 新增員工</button></div>
@@ -114,10 +115,10 @@
         <input type="search" id="fQ" placeholder="搜尋名字或員工編號">
         <label><input type="checkbox" id="fInactive" style="width:auto"> 含離職</label>
       </div>
-      <div id="pendingBox"></div>
       <div id="list"></div>
       <div id="panel"></div>
     </div>
+    <div id="resignView" style="display:none"><div id="pendingBox"></div></div>
 
     <div id="otherView" class="soon"></div>
     <button class="btn ghost" id="logoutBtn">登出</button>
@@ -243,23 +244,41 @@ function enterHome() {
   show('home');
 }
 let VIEW = '員工';
-const MODS = ['員工資料', '排班', '請假', '考核', '清潔', '留茶湯', '拜訪', '公告'];
-let MOD = '員工資料';
+const MODS = {
+  '員工資料': ['員工主檔', '離職待完成'],
+  '排班': ['今日班表', '班表'],
+  '請假': ['請假申請', '請假審核'],
+  '考核': ['果汁考', '茶譜考', '考試紀錄', '補考', '打考核', '月考核', '考核資料', '黑紅榜'],
+  '清潔': ['進度', '檢查', '細項', '月封存'],
+  '留茶湯': ['留茶湯'],
+  '拜訪': ['崗位', '拜訪統計'],
+  '開會': ['開會內容', '對可樂說'],
+  '公告': ['公告簽名']
+};
+let MOD = '員工資料', SUB = '員工主檔';
 function renderMods() {
-  $('modTabs').innerHTML = MODS.map(m => `<span data-mod="${m}" class="${m === MOD ? 'on' : ''}">${m}</span>`).join('');
-  $('modTabs').querySelectorAll('span').forEach(s => s.onclick = () => { MOD = s.dataset.mod; setView(VIEW); });
+  $('modTabs').innerHTML = Object.keys(MODS).map(m => `<span data-mod="${m}" class="${m === MOD ? 'on' : ''}">${m}</span>`).join('');
+  $('modTabs').querySelectorAll('span').forEach(s => s.onclick = () => { MOD = s.dataset.mod; SUB = MODS[MOD][0]; setView(VIEW); });
+}
+function renderSubs() {
+  $('subTabs').innerHTML = MODS[MOD].map(x => `<span data-sub="${x}" class="${x === SUB ? 'on' : ''}">${x}</span>`).join('');
+  $('subTabs').querySelectorAll('span').forEach(s => s.onclick = () => { SUB = s.dataset.sub; setView(VIEW); });
 }
 function setView(v) {
   VIEW = v;
   document.querySelectorAll('#viewTabs span').forEach(s => s.classList.toggle('on', s.dataset.view === v));
   const canManage = ME.role === '老闆' || ME.role === '幹部';
-  const staff = canManage && (v === '老闆' || v === '幹部') && MOD === '員工資料';
-  $('modTabs').style.display = canManage && (v === '老闆' || v === '幹部') ? 'flex' : 'none';
-  renderMods();
-  $('staffView').style.display = staff ? 'block' : 'none';
-  $('otherView').style.display = staff ? 'none' : 'block';
-  $('otherView').textContent = MOD === '員工資料' ? '「' + v + '」視角的功能還在建置中' : '「' + MOD + '」建置中';
-  if (staff) initStaff();
+  const manage = canManage && (v === '老闆' || v === '幹部');
+  $('modTabs').style.display = manage ? 'flex' : 'none';
+  $('subTabs').style.display = manage ? 'flex' : 'none';
+  if (manage) { renderMods(); renderSubs(); }
+  const isStaff = manage && MOD === '員工資料';
+  $('staffView').style.display = isStaff && SUB === '員工主檔' ? 'block' : 'none';
+  $('resignView').style.display = isStaff && SUB === '離職待完成' ? 'block' : 'none';
+  $('otherView').style.display = isStaff ? 'none' : 'block';
+  $('otherView').textContent = manage ? '「' + MOD + '・' + SUB + '」建置中' : '「' + v + '」視角的功能還在建置中';
+  if (isStaff && SUB === '員工主檔') initStaff();
+  if (isStaff && SUB === '離職待完成') loadPending();
 }
 document.querySelectorAll('#viewTabs span').forEach(s => s.onclick = () => setView(s.dataset.view));
 
