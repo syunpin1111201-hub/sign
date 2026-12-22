@@ -32,6 +32,8 @@
   .tabs { display: flex; gap: 6px; margin-bottom: 14px; }
   .tabs span { flex: 1; text-align: center; padding: 9px 0; border-radius: 10px; background: #EEF3F9; font-size: 14px; cursor: pointer; color: #185FA5; }
   .tabs span.on { background: #FAC775; color: #1a1a1a; font-weight: 500; }
+  .modbar { overflow-x: auto; white-space: nowrap; }
+  .modbar span { flex: 0 0 auto; padding: 7px 12px; }
   .who { color: #fff; text-align: center; font-size: 15px; opacity: .92; }
   .who b { font-size: 19px; font-weight: 500; }
   .pill { display: inline-block; background: #FAC775; color: #1a1a1a; border-radius: 999px; font-size: 12px; padding: 2px 10px; margin-left: 6px; vertical-align: middle; }
@@ -100,6 +102,7 @@
     <div class="tabs" id="viewTabs" style="display:none">
       <span data-view="老闆">老闆</span><span data-view="幹部">幹部</span><span data-view="員工">員工</span>
     </div>
+    <div class="tabs modbar" id="modTabs" style="display:none"></div>
 
     <div id="staffView">
       <div class="sec"><span>員工主檔</span><button class="btn small" id="btnNew">＋ 新增員工</button></div>
@@ -236,13 +239,22 @@ function enterHome() {
   show('home');
 }
 let VIEW = '員工';
+const MODS = ['員工資料', '排班', '請假', '考核', '清潔', '留茶湯', '拜訪', '公告'];
+let MOD = '員工資料';
+function renderMods() {
+  $('modTabs').innerHTML = MODS.map(m => `<span data-mod="${m}" class="${m === MOD ? 'on' : ''}">${m}</span>`).join('');
+  $('modTabs').querySelectorAll('span').forEach(s => s.onclick = () => { MOD = s.dataset.mod; setView(VIEW); });
+}
 function setView(v) {
   VIEW = v;
   document.querySelectorAll('#viewTabs span').forEach(s => s.classList.toggle('on', s.dataset.view === v));
-  const staff = (ME.role === '老闆' || ME.role === '幹部') && (v === '老闆' || v === '幹部');
+  const canManage = ME.role === '老闆' || ME.role === '幹部';
+  const staff = canManage && (v === '老闆' || v === '幹部') && MOD === '員工資料';
+  $('modTabs').style.display = canManage && (v === '老闆' || v === '幹部') ? 'flex' : 'none';
+  renderMods();
   $('staffView').style.display = staff ? 'block' : 'none';
   $('otherView').style.display = staff ? 'none' : 'block';
-  $('otherView').textContent = '「' + v + '」視角的功能還在建置中';
+  $('otherView').textContent = MOD === '員工資料' ? '「' + v + '」視角的功能還在建置中' : '「' + MOD + '」建置中';
   if (staff) initStaff();
 }
 document.querySelectorAll('#viewTabs span').forEach(s => s.onclick = () => setView(s.dataset.view));
