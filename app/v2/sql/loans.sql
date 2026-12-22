@@ -97,3 +97,28 @@ begin
     ) x
   ), '[]'::json);
 end $$;
+
+-- 修正（2026-12-23）：一般借支不設每月扣款，扣哪一期的薪資由老闆在登記扣款時選月份，可分次扣。
+alter table public.loans drop constraint if exists loans_monthly_deduction_check;
+alter table public.loans alter column monthly_deduction drop not null;
+alter table public.loans add constraint loans_monthly_deduction_check check (monthly_deduction is null or monthly_deduction > 0);
+
+create or replace function public.loan_create(p_token text, p_store text, p_employee_id text, p_kind text, p_amount int, p_monthly int, p_note text)
+returns json language plpgsql security definer set search_path = public as $$
+declare v_emp employees; v_monthly int; v_id bigint;
+begin
+  perform _require_owner(p_token);
+  select * into v_emp from employees where id = p_employee_id;
+  if not found or v_emp.store <> p_store or v_emp.status not in ('在職','留職停薪') then raise exception 'not_found'; end if;
+  if p_kind not in ('一般','分期') then raise exception 'invalid_kind'; end if;
+  if coalesce(p_amount, 0) <= 0 then raise exception 'amount_invalid'; end if;
+  if p_kind = '一般' then v_monthly := null;
+  else
+    v_monthly := coalesce(p_monthly, 0);
+    if v_monthly <= 0 or v_monthly > p_amount then raise exception 'monthly_invalid'; end if;
+  end if;
+  insert into loans(employee_id, store, kind, amount, monthly_deduction, balance, note)
+  values (p_employee_id, p_store, p_kind, p_amount, v_monthly, p_amount, nullif(trim(coalesce(p_note, '')), ''))
+  returning id into v_id;
+  return json_build_object('ok', true, 'id', v_id);
+end $$;

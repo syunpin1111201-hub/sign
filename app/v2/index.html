@@ -320,25 +320,30 @@ function loadLoan() {
   rpc('loan_list', { p_token: ME.token, p_store: store })
     .then(rows => {
       const open = rows.filter(r => r.status === '進行中');
-      const monthTotal = open.reduce((s, r) => s + (r.monthly_deduction || 0), 0);
+      const monthTotal = open.filter(r => r.kind === '分期').reduce((s, r) => s + (r.monthly_deduction || 0), 0);
+      const terms = r => r.kind === '分期' ? `每月扣 ${r.monthly_deduction} 元` : '一般（發薪時選月份扣，可分次）';
       const card = r => `<div class="card" style="margin:8px 0"><b>${esc(r.name)}</b>　${esc(r.kind)}借支<br>`
-        + `借 ${r.amount} 元，剩 ${r.balance} 元，每月扣 ${r.monthly_deduction} 元`
+        + `借 ${r.amount} 元，剩 ${r.balance} 元，${terms(r)}`
         + (r.note ? `<br><span class="sub">${esc(r.note)}</span>` : '')
-        + (isOwner() && r.status === '進行中' ? `<br><button class="btn small" data-repay="${r.id}" data-amt="${Math.min(r.monthly_deduction, r.balance)}" data-name="${esc(r.name)}">登記 ${period} 扣款</button>` : '')
+        + (isOwner() && r.status === '進行中'
+          ? `<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center"><input type="month" id="rpm${r.id}" value="${period}" style="width:auto"><input type="number" inputmode="numeric" id="rpa${r.id}" value="${r.kind === '分期' ? Math.min(r.monthly_deduction, r.balance) : r.balance}" style="width:110px"><button class="btn small" data-repay="${r.id}" data-name="${esc(r.name)}">登記扣款</button></div>`
+          : '')
         + '</div>';
       el.innerHTML = `<div class="sec"><span>借支總表・${esc(store)}</span></div>`
         + `<div class="err" id="loanErr"></div>`
         + `<div class="sub">進行中 ${open.length} 筆，${period} 應扣合計 ${monthTotal} 元</div>`
         + (open.length ? open.map(card).join('') : '<div class="sub">目前沒有進行中的借支</div>')
         + (rows.length > open.length ? '<div class="lbl">已還清</div>' + rows.filter(r => r.status !== '進行中').map(card).join('') : '');
-      el.querySelectorAll('[data-repay]').forEach(b => b.onclick = () => repayLoan(b.dataset.repay, +b.dataset.amt, b.dataset.name, period));
+      el.querySelectorAll('[data-repay]').forEach(b => b.onclick = () => repayLoan(b.dataset.repay, b.dataset.name));
     })
     .catch(e => { el.innerHTML = `<div class="sec"><span>借支總表</span></div><div class="err">${esc(loanErrText(e))}</div>`; });
 }
-function repayLoan(id, amt, name, period) {
+function repayLoan(id, name) {
+  const period = $('rpm' + id).value, amt = +$('rpa' + id).value;
   $('loanErr').textContent = '';
-  if (!(amt > 0)) { $('loanErr').textContent = '這筆已經沒有可扣的金額'; return; }
-  if (!confirm(`登記 ${name} ${period} 的借支扣款 ${amt} 元？`)) return;
+  if (!/^\d{4}-\d{2}$/.test(period)) { $('loanErr').textContent = '請選扣哪一個月的薪資'; return; }
+  if (!(amt > 0)) { $('loanErr').textContent = '請填扣款金額'; return; }
+  if (!confirm(`登記 ${name} ${period} 薪資扣款 ${amt} 元？`)) return;
   rpc('loan_repay', { p_token: ME.token, p_loan_id: +id, p_period: period, p_amount: amt })
     .then(() => loadLoan())
     .catch(e => { const x = $('loanErr'); if (x) x.textContent = loanErrText(e); });
@@ -348,7 +353,7 @@ function renderLoanNew() {
   if (!isOwner()) { el.innerHTML = '<div class="sec"><span>新增借支</span></div><div class="sub">只有老闆可以新增借支</div>'; return; }
   el.innerHTML = `<div class="sec"><span>新增借支・${esc(store)}</span></div>`
     + `<div class="lbl">員工</div><select id="lnEmp"><option value="">載入名單中…</option></select>`
-    + `<div class="lbl">類型</div><select id="lnKind"><option value="一般">一般（下次發薪一次扣清）</option><option value="分期">分期（每月扣）</option></select>`
+    + `<div class="lbl">類型</div><select id="lnKind"><option value="一般">一般（發薪時選月份扣）</option><option value="分期">分期（每月扣）</option></select>`
     + `<div class="lbl">借款金額（元）</div><input type="number" id="lnAmt" inputmode="numeric">`
     + `<div class="lbl" id="lnMonLbl" style="display:none">每月扣款（元）</div><input type="number" id="lnMon" inputmode="numeric" style="display:none">`
     + `<div class="lbl">備註（選填）</div><input id="lnNote">`
@@ -369,7 +374,7 @@ function renderLoanNew() {
     if (!(amt > 0)) { $('loanErr').textContent = '請填借款金額'; return; }
     if (kind === '分期' && !(mon > 0)) { $('loanErr').textContent = '分期請填每月扣款'; return; }
     const name = sel.selectedOptions[0].textContent;
-    const summary = kind === '分期' ? `每月扣 ${mon} 元` : '下次發薪一次扣清';
+    const summary = kind === '分期' ? `每月扣 ${mon} 元` : '發薪時再選月份扣';
     if (!confirm(`新增 ${name} 的${kind}借支 ${amt} 元，${summary}？`)) return;
     const btn = $('lnBtn'); btn.disabled = true;
     rpc('loan_create', { p_token: ME.token, p_store: store, p_employee_id: sel.value, p_kind: kind, p_amount: amt, p_monthly: mon, p_note: note })
