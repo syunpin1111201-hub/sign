@@ -259,7 +259,7 @@ let VIEW = '員工';
 const MODS = {
   '員工資料': ['員工主檔', '離職待完成'],
   '排班': ['發布班表', '今日班表', '班表'],
-  '借支': ['借支總表', '新增借支'],
+  '借支': ['借支總表', '扣款清單', '新增借支'],
   '請假': ['請假申請', '請假審核'],
   '考核': ['果汁考', '茶譜考', '考試紀錄', '補考', '打考核', '月考核', '考核資料', '黑紅榜'],
   '清潔': ['進度', '檢查', '細項', '月封存'],
@@ -310,11 +310,21 @@ const LOAN_MSG = {
   amount_invalid: '金額不對，請確認（不能超過剩餘金額）',
   period_invalid: '月份格式不對',
   invalid_kind: '借支類型不正確',
-  monthly_invalid: '每月扣款要大於 0，且不能超過借款金額'
+  monthly_invalid: '每月扣款要大於 0，且不能超過借款金額',
+  already_done: '這一期已經處理過了',
+  defer_invalid: '延後的月份要比原本的月份晚',
+  reason_required: '延後要填原因',
+  not_found: '找不到這一筆，請重新整理'
 };
 function loanErrText(e) { return LOAN_MSG[e.code] || errText(e); }
+// 「YYYY-MM」加 n 個月
+function addMonths(ym, n) {
+  const [y, m] = ym.split('-').map(Number), t = y * 12 + (m - 1) + n;
+  return Math.floor(t / 12) + '-' + String(t % 12 + 1).padStart(2, '0');
+}
 function loadLoan() {
   if (SUB === '新增借支') return renderLoanNew();
+  if (SUB === '扣款清單') return loadDeduct();
   const el = $('loanView'), store = storeFilter(), period = today().slice(0, 7);
   el.innerHTML = `<div class="sec"><span>借支總表・${esc(store)}</span></div><div class="sub">載入中…</div>`;
   rpc('loan_list', { p_token: ME.token, p_store: store })
@@ -348,6 +358,55 @@ function repayLoan(id, name) {
     .then(() => loadLoan())
     .catch(e => { const x = $('loanErr'); if (x) x.textContent = loanErrText(e); });
 }
+// 扣款清單：每月 10 號前看這裡。待扣＝應扣未確認（月份已過就是逾期）；確認後入帳；可延後到更晚的月份（需原因）
+function loadDeduct() {
+  const el = $('loanView'), store = storeFilter(), period = today().slice(0, 7);
+  el.innerHTML = `<div class="sec"><span>扣款清單・${esc(store)}</span></div><div class="sub">載入中…</div>`;
+  Promise.all([
+    rpc('loan_schedule_list', { p_token: ME.token, p_store: store, p_period: period }),
+    rpc('loan_list', { p_token: ME.token, p_store: store })
+  ]).then(([rows, loans]) => {
+    const pending = rows.filter(r => r.status === '待扣');
+    const due = pending.filter(r => r.due_period === period);
+    const overdue = pending.filter(r => r.due_period < period);
+    const done = rows.filter(r => r.status === '已扣');
+    const owed = loans.filter(r => r.status === '進行中').reduce((s, r) => s + r.balance, 0);
+    const sum = a => a.reduce((s, r) => s + r.planned_amount, 0);
+    const row = r => `<div class="card" style="margin:8px 0"><b>${esc(r.name)}</b>　${esc(r.kind)}借支　應扣 ${r.planned_amount} 元<br>`
+      + `<span class="sub">應扣月 ${esc(r.due_period)}・借支剩 ${r.balance} 元</span>`
+      + (isOwner() && r.status === '待扣'
+        ? `<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center"><button class="btn small" data-ok="${r.id}">確認已扣</button>`
+          + `<input type="month" id="dm${r.id}" value="${addMonths(r.due_period, 1)}" style="width:auto"><input id="dr${r.id}" placeholder="延後原因（必填）" style="width:150px"><button class="btn small ghost" data-def="${r.id}">延後</button></div>`
+        : '')
+      + '</div>';
+    el.innerHTML = `<div class="sec"><span>扣款清單・${esc(store)}</span></div>`
+      + `<div class="err" id="loanErr"></div>`
+      + `<div class="sub">${period} 應扣 ${sum(due)} 元（${due.length} 人）　逾期未扣 ${sum(overdue)} 元（${overdue.length} 筆）　借支總欠 ${owed} 元</div>`
+      + (isOwner() ? '' : '<div class="sub">只有老闆可以確認扣款</div>')
+      + '<div class="lbl">本月應扣</div>' + (due.length ? due.map(row).join('') : '<div class="sub">本月沒有應扣</div>')
+      + (overdue.length ? '<div class="lbl" style="color:var(--red,#c0392b)">逾期未扣（請確認或延後）</div>' + overdue.map(row).join('') : '')
+      + (done.length ? '<div class="lbl">本月已扣</div>' + done.map(r => `<div class="sub">${esc(r.name)}　${r.planned_amount} 元</div>`).join('') : '');
+    el.querySelectorAll('[data-ok]').forEach(b => b.onclick = () => deductConfirm(b.dataset.ok));
+    el.querySelectorAll('[data-def]').forEach(b => b.onclick = () => deductDefer(b.dataset.def));
+  }).catch(e => { el.innerHTML = `<div class="sec"><span>扣款清單</span></div><div class="err">${esc(loanErrText(e))}</div>`; });
+}
+function deductConfirm(id) {
+  $('loanErr').textContent = '';
+  if (!confirm('確認這一期已從薪資扣款？')) return;
+  rpc('loan_schedule_confirm', { p_token: ME.token, p_id: +id })
+    .then(() => loadDeduct())
+    .catch(e => { const x = $('loanErr'); if (x) x.textContent = loanErrText(e); });
+}
+function deductDefer(id) {
+  const to = $('dm' + id).value, reason = $('dr' + id).value.trim();
+  $('loanErr').textContent = '';
+  if (!/^\d{4}-\d{2}$/.test(to)) { $('loanErr').textContent = '請選延後到哪一個月'; return; }
+  if (!reason) { $('loanErr').textContent = '請填延後原因'; return; }
+  if (!confirm(`延後到 ${to} 扣款？`)) return;
+  rpc('loan_schedule_defer', { p_token: ME.token, p_id: +id, p_to: to, p_reason: reason })
+    .then(() => loadDeduct())
+    .catch(e => { const x = $('loanErr'); if (x) x.textContent = loanErrText(e); });
+}
 // 借支建立後，跳出給會計的匯款通知：用 LINE 分享到群組，或複製訊息
 function showLoanNotice(store, name, kind, amt) {
   const msg = `【借支匯款通知】\n${store}　${name}\n${kind}借支 ${amt} 元\n請安排匯款，謝謝。`;
@@ -373,6 +432,7 @@ function renderLoanNew() {
     + `<div class="lbl">類型</div><select id="lnKind"><option value="一般">一般（發薪時選月份扣）</option><option value="分期">分期（每月扣）</option></select>`
     + `<div class="lbl">借款金額（元）</div><input type="number" id="lnAmt" inputmode="numeric">`
     + `<div class="lbl" id="lnMonLbl" style="display:none">每月扣款（元）</div><input type="number" id="lnMon" inputmode="numeric" style="display:none">`
+    + `<div class="lbl">第一次扣款的薪資月</div><input type="month" id="lnFirst" value="${addMonths(today().slice(0, 7), 1)}">`
     + `<div class="lbl">備註（選填）</div><input id="lnNote">`
     + `<div class="err" id="loanErr"></div>`
     + `<button class="btn" id="lnBtn">新增借支</button>`
@@ -386,16 +446,17 @@ function renderLoanNew() {
     .catch(() => { $('lnEmp').innerHTML = '<option value="">名單讀取失敗，請重新整理</option>'; });
   $('lnBtn').onclick = () => {
     const sel = $('lnEmp'), kind = $('lnKind').value, amt = +$('lnAmt').value;
-    const mon = kind === '分期' ? +$('lnMon').value : 0, note = $('lnNote').value.trim();
+    const mon = kind === '分期' ? +$('lnMon').value : 0, note = $('lnNote').value.trim(), first = $('lnFirst').value;
     $('loanErr').textContent = '';
     if (!sel.value) { $('loanErr').textContent = '請選員工'; return; }
     if (!(amt > 0)) { $('loanErr').textContent = '請填借款金額'; return; }
     if (kind === '分期' && !(mon > 0)) { $('loanErr').textContent = '分期請填每月扣款'; return; }
+    if (!/^\d{4}-\d{2}$/.test(first)) { $('loanErr').textContent = '請選第一次扣款的薪資月'; return; }
     const name = sel.selectedOptions[0].textContent;
     const summary = kind === '分期' ? `每月扣 ${mon} 元` : '發薪時再選月份扣';
-    if (!confirm(`新增 ${name} 的${kind}借支 ${amt} 元，${summary}？`)) return;
+    if (!confirm(`新增 ${name} 的${kind}借支 ${amt} 元，${summary}，從 ${first} 薪資開始？`)) return;
     const btn = $('lnBtn'); btn.disabled = true;
-    rpc('loan_create', { p_token: ME.token, p_store: store, p_employee_id: sel.value, p_kind: kind, p_amount: amt, p_monthly: mon, p_note: note })
+    rpc('loan_create', { p_token: ME.token, p_store: store, p_employee_id: sel.value, p_kind: kind, p_amount: amt, p_monthly: mon, p_note: note, p_first: first })
       .then(() => {
         $('lnAmt').value = ''; $('lnMon').value = ''; $('lnNote').value = ''; $('loanErr').textContent = `已新增 ${name} 的借支`;
         showLoanNotice(store, name, kind, amt);
