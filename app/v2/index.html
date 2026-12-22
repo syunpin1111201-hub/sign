@@ -129,6 +129,8 @@
       <div class="sub" id="pubMsg" style="margin-top:10px"></div>
     </div>
 
+    <div id="todayView" style="display:none"></div>
+
     <div id="otherView" class="soon"></div>
     <button class="btn ghost" id="logoutBtn">登出</button>
   </div>
@@ -283,14 +285,35 @@ function setView(v) {
   if (manage) { renderMods(); renderSubs(); }
   const isStaff = manage && MOD === '員工資料';
   const isPub = manage && MOD === '排班' && SUB === '發布班表';
+  const isToday = manage && MOD === '排班' && SUB === '今日班表';
   $('staffView').style.display = isStaff && SUB === '員工主檔' ? 'block' : 'none';
   $('resignView').style.display = isStaff && SUB === '離職待完成' ? 'block' : 'none';
   $('pubView').style.display = isPub ? 'block' : 'none';
-  $('otherView').style.display = (isStaff || isPub) ? 'none' : 'block';
+  $('todayView').style.display = isToday ? 'block' : 'none';
+  $('otherView').style.display = (isStaff || isPub || isToday) ? 'none' : 'block';
+  if (isToday) loadToday();
   $('otherView').textContent = manage ? '「' + MOD + '・' + SUB + '」建置中' : '「' + v + '」視角的功能還在建置中';
   if (isStaff && SUB === '員工主檔') initStaff();
   if (isStaff && SUB === '離職待完成') loadPending();
   if (isPub) initPub();
+}
+
+// ---------- 今日班表 ----------
+function loadToday() {
+  const el = $('todayView'), d = today(), store = storeFilter();
+  el.innerHTML = `<div class="sec"><span>今日班表・${esc(d)}・${esc(store)}</span></div><div class="sub">載入中…</div>`;
+  rpc('list_shifts', { p_token: ME.token, p_store: store, p_from: d, p_to: d })
+    .then(rows => {
+      if (!rows.length) { el.querySelector('.sub').textContent = '今天還沒有發布的班表'; return; }
+      const part = (title, list, fmt) => list.length
+        ? `<div class="lbl">${title}（${list.length}）</div>` + list.map(r => `<div class="sub">${esc(r.name)}　${esc(fmt(r))}</div>`).join('')
+        : '';
+      el.innerHTML = `<div class="sec"><span>今日班表・${esc(d)}・${esc(store)}</span></div>`
+        + part('白班', rows.filter(r => r.kind === 'day'), r => r.time || '')
+        + part('晚班', rows.filter(r => r.kind === 'late'), r => r.time || '')
+        + part('休假', rows.filter(r => r.kind === 'off'), r => r.status || '');
+    })
+    .catch(e => { el.querySelector('.sub').textContent = errText(e); });
 }
 
 // ---------- 發布班表 ----------
