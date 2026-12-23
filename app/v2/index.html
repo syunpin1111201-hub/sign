@@ -506,7 +506,7 @@ function loadToday() {
 
 // ---------- 發布班表 ----------
 // 部署 Apps Script 後，把網址貼在這裡（見 app/v2/apps-script/schedule.gs）
-const SCHEDULE_URL = '';
+const SCHEDULE_URL = 'https://script.google.com/macros/s/AKfycbzQqOT7VLrnj3reTOY00UNh_NAXGIRzRm-xZjNwXIRsuNXnfhFKTLcRTiFFyy5qXXpWgA/exec';
 function addDaysYmd(ymd, n) {
   return new Date(Date.parse(ymd + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10);
 }
