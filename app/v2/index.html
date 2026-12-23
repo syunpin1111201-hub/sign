@@ -86,9 +86,14 @@
     <input id="newPw" type="password" autocomplete="new-password" placeholder="至少 6 碼">
     <div class="lbl">再輸入一次</div>
     <input id="newPw2" type="password" autocomplete="new-password" placeholder="再輸入一次">
+    <div id="oldPwWrap" style="display:none">
+      <div class="lbl">目前的密碼</div>
+      <input id="oldPw" type="password" autocomplete="current-password" placeholder="目前的密碼">
+    </div>
     <div class="hint">不能用生日四碼當密碼，也不能跟預設密碼一樣。</div>
     <div class="err" id="changeErr"></div>
     <button class="btn" id="changeBtn">確定</button>
+    <button class="btn ghost" id="changeCancel" style="display:none;margin-top:8px">取消</button>
   </div>
 </div>
 
@@ -133,6 +138,7 @@
     <div id="loanView" style="display:none"></div>
 
     <div id="otherView" class="soon"></div>
+    <button class="btn ghost" id="myPwBtn">改密碼</button>
     <button class="btn ghost" id="logoutBtn">登出</button>
   </div>
 </div>
@@ -214,17 +220,34 @@ $('loginBtn').onclick = () => {
   }).catch(() => { btn.disabled = false; btn.textContent = '登入'; $('loginErr').textContent = '網路不穩，請再按一次'; });
 };
 
+// 首頁「改密碼」：自願改密碼，需輸入目前的密碼；登入時被要求改密碼則不用輸入
+let voluntaryPw = false;
+$('myPwBtn').onclick = () => {
+  voluntaryPw = true;
+  $('newPw').value = ''; $('newPw2').value = ''; $('oldPw').value = ''; $('changeErr').textContent = '';
+  $('oldPwWrap').style.display = ''; $('changeCancel').style.display = '';
+  show('changePw');
+};
+$('changeCancel').onclick = () => { voluntaryPw = false; $('oldPwWrap').style.display = 'none'; $('changeCancel').style.display = 'none'; show('home'); };
 $('changeBtn').onclick = () => {
   const a = $('newPw').value, b = $('newPw2').value;
+  const oldPw = voluntaryPw ? $('oldPw').value : pendingOldPw;
+  if (voluntaryPw && !oldPw) { $('changeErr').textContent = '請輸入目前的密碼'; return; }
   if (a.length < 6) { $('changeErr').textContent = '密碼至少 6 碼'; return; }
   if (/^[0-9]{4}$/.test(a)) { $('changeErr').textContent = '不能用生日四碼當密碼'; return; }
   if (a !== b) { $('changeErr').textContent = '兩次輸入的密碼不一樣'; return; }
   const btn = $('changeBtn'); btn.disabled = true; btn.textContent = '儲存中…';
-  rpc('change_password', { p_id: ME.id, p_old: pendingOldPw, p_new: a }).then(j => {
+  rpc('change_password', { p_id: ME.id, p_old: oldPw, p_new: a }).then(j => {
     btn.disabled = false; btn.textContent = '確定';
     if (!j.ok) {
       const m = { wrong_old: '原密碼不對，請重新登入', too_short: '密碼至少 6 碼', birthday_like: '不能用生日四碼當密碼', not_enabled: '帳號尚未開通' };
       $('changeErr').textContent = m[j.error] || '儲存失敗，請再試一次'; return;
+    }
+    if (voluntaryPw) {
+      voluntaryPw = false; $('oldPwWrap').style.display = 'none'; $('changeCancel').style.display = 'none';
+      alert('密碼已更新');
+      show('home');
+      return;
     }
     pendingOldPw = ''; saveMe({ ...ME, mustChange: false }); enterHome();
   }).catch(() => { btn.disabled = false; btn.textContent = '確定'; $('changeErr').textContent = '網路不穩，請再按一次'; });
