@@ -660,6 +660,16 @@ $('fInactive').onchange = loadStaff;
 let qTimer = null;
 $('fQ').oninput = () => { clearTimeout(qTimer); qTimer = setTimeout(loadStaff, 300); };
 
+// 老闆重設員工密碼：改回生日四碼，員工下次登入後自行更改
+function resetStaffPassword(x) {
+  if (!confirm(`把 ${x.name} 的密碼改回生日四碼（例：3/15 → 0315）？`)) return;
+  rpc('owner_reset_password', { p_token: ME.token, p_target_id: x.id })
+    .then(() => alert(`${x.name} 的密碼已改回生日四碼，請告訴他登入後再改成自己的密碼。`))
+    .catch(e => {
+      const msg = e.code === 'no_birthday' ? '這位員工還沒有填生日，無法重設' : errText(e);
+      alert(msg);
+    });
+}
 function openDetail(id) {
   const x = LIST.find(r => r.id === id);
   if (!x) return;
@@ -669,6 +679,7 @@ function openDetail(id) {
   if (active && isOwner()) btns.push(`<button class="btn small danger" data-act="resign">離職</button>`);
   if (!active && isOwner()) btns.push(`<button class="btn small" data-act="rehire">復職</button>`);
   if (active && isOwner()) btns.push(`<button class="btn small" data-act="salary">薪資 / 等級異動</button>`);
+  if (isOwner()) btns.push(`<button class="btn small ghost" data-act="pwreset">重設密碼</button>`);
   $('panel').innerHTML = `<div class="panel">
     <div class="sec"><span>${esc(x.name)}</span><button class="btn small ghost" data-act="close">關閉</button></div>
     <div class="kv">
@@ -693,6 +704,7 @@ function openDetail(id) {
     else if (a === 'resign') formResign(x);
     else if (a === 'rehire') formRehire(x);
     else if (a === 'salary') formSalary(x);
+    else if (a === 'pwreset') resetStaffPassword(x);
   });
   $('panel').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
