@@ -352,13 +352,21 @@ function loadLoan() {
   if (SUB === '扣款清單') return loadDeduct();
   const el = $('loanView'), store = storeFilter(), period = today().slice(0, 7);
   el.innerHTML = `<div class="sec"><span>借支總表・${esc(store)}</span></div><div class="sub">載入中…</div>`;
-  rpc('loan_list', { p_token: ME.token, p_store: store })
-    .then(rows => {
+  Promise.all([
+    rpc('loan_list', { p_token: ME.token, p_store: store }),
+    rpc('loan_schedule_list', { p_token: ME.token, p_store: store, p_period: period })
+  ])
+    .then(([rows, sched]) => {
       const open = rows.filter(r => r.status === '進行中');
-      const monthTotal = open.filter(r => r.kind === '分期').reduce((s, r) => s + (r.monthly_deduction || 0), 0);
+      const pend = sched.filter(s => s.status === '待扣');
+      const due = pend.reduce((s, r) => s + r.planned_amount, 0);
+      const overdue = pend.filter(s => s.due_period < period).reduce((s, r) => s + r.planned_amount, 0);
+      const owed = open.reduce((s, r) => s + r.balance, 0);
+      const people = new Set(open.map(r => r.name)).size;
       const terms = r => r.kind === '分期' ? `每月扣 ${r.monthly_deduction} 元` : '一般（發薪時選月份扣，可分次）';
       const card = r => `<div class="card" style="margin:8px 0"><b>${esc(r.name)}</b>　${esc(r.kind)}借支<br>`
         + `借 ${r.amount} 元，剩 ${r.balance} 元，${terms(r)}`
+        + `<br><span class="sub">借出日 ${esc(String(r.created_at || '').slice(0, 10))}</span>`
         + (r.note ? `<br><span class="sub">${esc(r.note)}</span>` : '')
         + (isOwner() && r.status === '進行中'
           ? `<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center"><input type="month" id="rpm${r.id}" value="${period}" style="width:auto"><input type="number" inputmode="numeric" id="rpa${r.id}" value="${r.kind === '分期' ? Math.min(r.monthly_deduction, r.balance) : r.balance}" style="width:110px"><button class="btn small" data-repay="${r.id}" data-name="${esc(r.name)}">登記扣款</button></div>`
@@ -366,7 +374,10 @@ function loadLoan() {
         + '</div>';
       el.innerHTML = `<div class="sec"><span>借支總表・${esc(store)}</span></div>`
         + `<div class="err" id="loanErr"></div>`
-        + `<div class="sub">進行中 ${open.length} 筆，${period} 應扣合計 ${monthTotal} 元</div>`
+        + `<div class="card" style="margin:8px 0"><b>借支總覽・${esc(store)}</b><br>`
+        + `總欠 ${owed} 元（${people} 人，進行中 ${open.length} 筆）<br>`
+        + `${period} 應扣 ${due} 元（其中逾期未扣 ${overdue} 元）<br>`
+        + `扣完後還剩 ${owed - due} 元</div>`
         + (open.length ? open.map(card).join('') : '<div class="sub">目前沒有進行中的借支</div>')
         + (rows.length > open.length ? '<div class="lbl">已還清</div>' + rows.filter(r => r.status !== '進行中').map(card).join('') : '');
       el.querySelectorAll('[data-repay]').forEach(b => b.onclick = () => repayLoan(b.dataset.repay, b.dataset.name));
@@ -384,6 +395,7 @@ function loadMyLoan() {
       const card = r => `<div class="card" style="margin:8px 0"><b>${esc(r.kind)}借支</b>　${esc(r.status)}<br>`
         + `借 ${r.amount} 元，剩 ${r.balance} 元`
         + (r.kind === '分期' ? `，每月扣 ${r.monthly_deduction} 元` : '，發薪時依安排扣款')
+        + `<br><span class="sub">借出日 ${esc(String(r.created_at || '').slice(0, 10))}</span>`
         + (r.note ? `<br><span class="sub">${esc(r.note)}</span>` : '') + '</div>';
       el.innerHTML = `<div class="sec"><span>我的借支</span></div>`
         + `<div class="sub">目前還剩 ${left} 元（${open.length} 筆進行中）</div>`
