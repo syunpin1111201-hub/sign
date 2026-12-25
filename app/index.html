@@ -2092,6 +2092,7 @@ function tkRender() {
   if (!o || !o.d) { $('tkb').innerHTML = o && o.html ? '<div class="fmwrap">' + o.html + '</div><div class="load" style="padding:30px 10px">簽名區載入中…</div>' : '<div class="load">載入考核表…</div>'; return; }   // 11/18 考核表先到就先秀
   var d = o.d, h = '';
   $('tks').textContent = (d.store || '') + '・' + (d.monthText || '') + '考核';
+  if (BOSS()) h += tkEdCard(d);   // 12/25 面談中直接改分數（只有可樂）
   h += '<div class="fmwrap">' + (o.html || '<div class="load">正式考核表載入中…</div>') + '</div>';
   h += '<div class="sec">被考核者簽名確認</div><div class="box">本人已與考核人員逐項確認本月考核內容。';
   h += d.sign1 ? '<div class="signed"><img src="' + d.sign1.img + '"><div style="font-size:13px;color:#555">簽名時間：' + esc(d.sign1.time) + '</div></div>'
@@ -2122,6 +2123,40 @@ function tkRender() {
   TKP = {};
   if (!d.sign1) TKP.p1 = SP($('tkpad1'), 0);
   if (showCash && !d.sign2 && !led) TKP.p2 = SP($('tkpad2'), 0);
+}
+// ---------- 12/25 面談中直接改分數（可樂）：寫考核庫「項目_老闆」欄，重算總分、考核獎金；員工簽過名要重簽；獎金簽收後不能改 ----------
+var TKE = null;
+function tkEdN(d) { if (!TKE) return 0; var n = 0; d.items.forEach(function (it) { if (TKE.b[it.name] !== it.f) n++; }); return n; }
+function tkEdOpen() { var d = TKC[TKN] && TKC[TKN].d; if (!d) return; TKE = { k: TKN, b: {}, r: '' }; d.items.forEach(function (it) { TKE.b[it.name] = it.f; }); tkRender(); window.scrollTo(0, 0); }
+function tkEdStep(i, dir) { var d = TKC[TKN].d, it = d.items[i], o = (it.opts || []).slice().sort(function (a, b) { return a - b; }); if (!o.length) return; var v = TKE.b[it.name], k = o.indexOf(v); k = k < 0 ? (dir > 0 ? 0 : o.length - 1) : Math.max(0, Math.min(o.length - 1, k + dir)); TKE.b[it.name] = o[k]; tkRender(); }
+function tkEdCard(d) {
+  if (TKE && TKE.k !== TKN) TKE = null;
+  var B = 'display:inline-block;width:38px;height:34px;line-height:32px;text-align:center;border:1px solid #bbb;border-radius:8px;background:#fff;font-size:18px';
+  if (!TKE) return '<div class="card" style="margin:0 0 12px;display:flex;justify-content:space-between;align-items:center;gap:8px;background:#f6f1ea"><span>總分 <b style="font-size:20px;color:var(--tx)">' + (d.total == null ? '—' : d.total) + '</b>　考核獎金 ' + tkMoney(d.pay) + '</span>' +
+    (d.sign2 ? '<span style="font-size:13px;color:var(--mu)">獎金已簽收，不能改分數</span>' : '<span class="chip f" style="margin:0;font-size:15px;padding:6px 12px" onclick="tkEdOpen()">✏️ 改分數</span>') + '</div>';
+  var n = tkEdN(d), h = '<div class="card" style="margin:0 0 12px;border:2px solid var(--ac)"><div style="display:flex;justify-content:space-between"><b>✏️ 改分數</b><span style="font-size:13px;color:var(--mu)">改了 ' + n + ' 項</span></div>';
+  d.items.forEach(function (it, i) {
+    if (!it.opts || !it.opts.length) return;
+    var v = TKE.b[it.name], ch = v !== it.f;
+    h += '<div style="display:flex;justify-content:space-between;align-items:center;padding:7px 4px;border-bottom:1px dashed var(--ln)' + (ch ? ';background:#fff3c4' : '') + '"><span>' + esc(it.name) + '</span><span style="white-space:nowrap"><span style="' + B + '" onclick="tkEdStep(' + i + ',-1)">－</span><b style="display:inline-block;width:42px;text-align:center;font-size:17px;color:var(--tx);margin:0">' + (v == null ? '—' : v) + '</b><span style="' + B + '" onclick="tkEdStep(' + i + ',1)">＋</span><small style="display:inline-block;width:50px;text-align:right;font-size:12px;color:' + (ch ? '#b06000' : 'var(--mu)') + '">' + (ch ? '原 ' + (it.f == null ? '—' : it.f) : '') + '</small></span></div>';
+  });
+  h += '<input id="tker" style="width:100%;box-sizing:border-box;margin-top:10px;padding:9px 10px;border:1px solid var(--ln);border-radius:8px;font-size:15px" placeholder="改分原因（可以不填）" value="' + esc(TKE.r).replace(/"/g, '&quot;') + '" oninput="TKE.r=this.value">';
+  if (d.sign1) h += '<div style="color:#c0392b;font-size:13px;margin-top:6px">員工已簽名，改分數後要重新簽名</div>';
+  h += '<div style="display:flex;gap:8px;margin-top:10px"><button class="btn" style="flex:1;background:#ece8e1;color:var(--tx)" onclick="TKE=null;tkRender()">取消</button><button class="btn" style="flex:1" id="tkesv" onclick="tkEdSave()">儲存' + (n ? '（改 ' + n + ' 項）' : '') + '</button></div></div>';
+  return h;
+}
+function tkEdSave() {
+  var k = TKN, t = TKT, o = TKC[k], d = o && o.d; if (!d || !TKE) return;
+  var n = tkEdN(d); if (!n) { bar('沒有改任何分數', 2000); return; }
+  var ch = {}; d.items.forEach(function (it) { if (TKE.b[it.name] !== it.f) ch[it.name] = TKE.b[it.name]; });
+  if (!confirm('儲存 ' + n + ' 項分數？' + (d.sign1 ? '\n員工要重新簽名。' : ''))) return;
+  var b = $('tkesv'); if (b) { b.disabled = true; b.textContent = '儲存中…'; }
+  bar('儲存中…');
+  api('op=talkedit' + tkBase(t) + '&ch=' + encodeURIComponent(JSON.stringify(ch)) + '&r=' + encodeURIComponent(TKE.r || '')).then(function (j) {
+    if (!j.ok) throw new Error(j.err || '沒存到');
+    TKE = null; o.d = j.d; o.html = null; TKP = {}; bar('已儲存，正式考核表重新產生中（約 30 秒）', 3000); tkRender();
+    api('op=talkf' + tkBase(t)).then(function (x) { o.html = x.ok ? x.html : '<div class="load">正式考核表載入失敗：' + esc(x.err || '') + '</div>'; if (TKN === k) tkRender(); });
+  }).catch(function (e) { if (b) { b.disabled = false; b.textContent = '儲存（改 ' + n + ' 項）'; } bar('❌ ' + ((e && e.message) || '網路不穩，請再按一次'), 4000); });
 }
 function tkSign(kind) {
   var pad = kind === 'review' ? TKP.p1 : TKP.p2;
