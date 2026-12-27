@@ -612,7 +612,7 @@ function teaAdj(a, d) {
 function teaRender() {
   var P = TEA; if (!P) return;
   $('teas').textContent = (P.store === '鳳山中山' ? '鳳山中山' : '熱河') + '・' + P.day + (P.can ? '' : '｜只能看');
-  $('teatab').innerHTML = ['晚班 17:00', '⏰ 到期', '明早開店'].map(function (t, i) { return '<span class="' + (i === TEAK ? 'on' : '') + '" onclick="TEAK=' + i + ';teaRender()">' + t + '</span>'; }).join('');
+  $('teatab').innerHTML = ['🌙 今晚收店留', '⏰ 到期', '☀️ 明天開店要有'].map(function (t, i) { return '<span class="' + (i === TEAK ? 'on' : '') + '" onclick="TEAK=' + i + ';teaRender()">' + t + '</span>'; }).join('');
   var trs = (P.tr || []).map(function (r, i) { var p = Math.round((r - 1) * 100); return Math.abs(p) >= 3 ? P.night[i].t + ' ' + (p > 0 ? '+' : '−') + Math.abs(p) + '%' : ''; }).filter(Boolean);
   var h = '<div class="card" style="background:#fff4e0;margin-top:12px">明天 ' + esc(P.tmr) + ' ' + esc(P.fm.why) + '<br><b>' + teaTrend(P.fm.f) + '</b>' +
     (trs.length ? '<div style="color:var(--mu);font-size:12px;margin-top:4px">最近 4 週用量自己修整：' + trs.join('、') + '</div>' : '') +
@@ -621,7 +621,7 @@ function teaRender() {
     (P.can ? '<div style="color:var(--mu);font-size:12px;margin-top:4px">有大單或覺得不妥，按 ＋／− 改明天的量（只改這一次，↺ 改回）</div>' : '') + '</div>';
   if (TEAK === 1) { $('teab').innerHTML = devWhoHtml('teaRender') + h + teaExpHtml(P); return; }
   if (TEAK === 2) {
-    h += '<div class="card"><b>☀️ 明天早班 9:30 開店前，冰箱要有</b>' + P.morn.map(function (x) {
+    h += '<div class="card"><b>☀️ 明天 ' + esc(P.tmr) + ' 早上 9:30 開店，冰箱要有</b><div style="color:var(--mu);font-size:12px">昨晚留的＋早上煮的，加起來要有這些</div>' + P.morn.map(function (x) {
       return teaRow(x.t, x.v / 10000, '桶', '', 'morn', x.t, 0.5, x.adj, '<span style="font-size:14px;color:#2e7d32">冰箱不用</span>');
     }).join('') + teaRow('厚奶', P.mornMilk, '包', '', 'morn', '厚奶', 1, P.mornMilkAdj) +
       (P.sugar && P.sugar.morn != null ? teaRow('琥珀糖', P.sugar.morn, '罐', '5kg 糖＋約 1630 水', 'morn', '琥珀糖', 1, P.sugar.mornAdj) : '') +
@@ -631,7 +631,7 @@ function teaRender() {
     $('teab').innerHTML = h; return;
   }
   // 11/12 16:00 發布的是「22:30 收店要留給明天早班」的量（晚上還會再煮，所以不算晚上用量；505、406 平常不留）
-  h += '<div class="card"><b>🌙 22:30 收店前，冰箱要留給明天早班</b><div style="color:var(--mu);font-size:12px">照明天的星期、天氣、最近用量算好的量</div>' +
+  h += '<div class="card"><b>🌙 今晚 22:30 收店前，冰箱留給明天 ' + esc(P.tmr) + ' 早班</b><div style="color:var(--mu);font-size:12px">照明天的星期、天氣、最近用量算好的量；寫「不留」的剩的倒掉</div>' +
     P.night.filter(function (x) { return x.t !== '505' && (x.keep > 0 || P.can); }).map(function (x) {
       return teaRow(x.t, x.keep / 10000, '桶', '', 'night', x.t, 0.5, x.adj, '不留');
     }).join('') +
