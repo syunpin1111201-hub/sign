@@ -292,12 +292,18 @@ const MODS = {
   '公告': ['公告簽名']
 };
 let MOD = '員工資料', SUB = '員工主檔';
+// 幹部看不到借支總表：借支換成「我的借支」（只看自己的）
+function modsNow() {
+  const m = Object.assign({}, MODS);
+  if (!isOwner()) { delete m['借支']; m['我的借支'] = ['我的借支']; }
+  return m;
+}
 function renderMods() {
-  $('modTabs').innerHTML = Object.keys(MODS).map(m => `<span data-mod="${m}" class="${m === MOD ? 'on' : ''}">${m}</span>`).join('');
-  $('modTabs').querySelectorAll('span').forEach(s => s.onclick = () => { MOD = s.dataset.mod; SUB = MODS[MOD][0]; setView(VIEW); });
+  $('modTabs').innerHTML = Object.keys(modsNow()).map(m => `<span data-mod="${m}" class="${m === MOD ? 'on' : ''}">${m}</span>`).join('');
+  $('modTabs').querySelectorAll('span').forEach(s => s.onclick = () => { MOD = s.dataset.mod; SUB = modsNow()[MOD][0]; setView(VIEW); });
 }
 function renderSubs() {
-  $('subTabs').innerHTML = MODS[MOD].map(x => `<span data-sub="${x}" class="${x === SUB ? 'on' : ''}">${x}</span>`).join('');
+  $('subTabs').innerHTML = modsNow()[MOD].map(x => `<span data-sub="${x}" class="${x === SUB ? 'on' : ''}">${x}</span>`).join('');
   $('subTabs').querySelectorAll('span').forEach(s => s.onclick = () => { SUB = s.dataset.sub; setView(VIEW); });
 }
 function setView(v) {
@@ -314,8 +320,9 @@ function setView(v) {
   $('staffView').style.display = isStaff && SUB === '員工主檔' ? 'block' : 'none';
   $('resignView').style.display = isStaff && SUB === '離職待完成' ? 'block' : 'none';
   $('pubView').style.display = isPub ? 'block' : 'none';
-  const isLoan = manage && MOD === '借支';
-  const isMyLoan = !manage && v === '員工';
+  if (!isOwner() && MOD === '借支') { MOD = '我的借支'; SUB = '我的借支'; }
+  const isLoan = manage && isOwner() && MOD === '借支';
+  const isMyLoan = (!manage && v === '員工') || (manage && !isOwner() && MOD === '我的借支');
   $('todayView').style.display = isToday ? 'block' : 'none';
   $('loanView').style.display = (isLoan || isMyLoan) ? 'block' : 'none';
   $('otherView').style.display = (isStaff || isPub || isToday || isLoan || isMyLoan) ? 'none' : 'block';
