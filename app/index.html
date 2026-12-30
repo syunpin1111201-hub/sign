@@ -130,6 +130,7 @@ textarea{width:100%;height:150px;border:1px solid #e0d2bf;border-radius:10px;pad
     <div class="t" id="gwtl" style="display:none" onclick="go('gw')"><span class="e">🧭</span><b>崗位・拜訪</b><small id="c7">　</small></div>
     <div class="t" id="sqt" style="display:none" onclick="go('sgs')"><span class="badge" id="b8" style="display:none"></span><span class="e">🧽</span><b>SGS 準備</b><small id="c8">　</small></div>
     <div class="t" id="rvt" style="display:none" onclick="go('rv')"><span class="e">💰</span><b>營收回報</b><small id="c9">早班・晚班報表</small></div>
+    <div class="t" id="vct" onclick="VCM=0;VCMON=0;go('vc')"><span class="e">🚶</span><b>拜訪杯數</b><small id="c10">這個月幾杯</small></div>
     <div class="t" id="teat" style="display:none" onclick="go('tea')"><span class="badge" id="b5" style="display:none">!</span><span class="e">🧊</span><b>留茶湯</b><small id="c5">　</small></div>
   </div>
   <div class="card" id="sqhc" style="display:none;background:#fff4e0" onclick="go('sgs')"></div>
@@ -155,6 +156,7 @@ textarea{width:100%;height:150px;border:1px solid #e0d2bf;border-radius:10px;pad
 <div class="scr" id="rv"><div class="hd"><div class="s" id="rvs"></div><h2>💰 營收回報</h2><span class="rf" id="rvsw" style="display:none" onclick="rvSw()"></span></div><div class="s2p" id="rvday"></div><div class="s2p" id="rvtab"></div><div id="rvb"></div><div style="height:30px"></div></div>
 <div class="scr" id="cln"><div class="hd"><div class="s" id="cls"></div><h2>🧹 清潔</h2><span class="rf" id="clsw" style="display:none" onclick="clSw()"></span></div><div class="s2p" id="clsh"></div><div class="s2p" id="cltab"></div><div id="clb"></div><div style="height:30px"></div></div>
 <div class="scr" id="wr"><div class="hd"><div class="s" id="wrs"></div><h2>📣 回報</h2></div><div class="s2p" id="wrtab"></div><div id="wrb"></div><div style="height:30px"></div></div>
+<div class="scr" id="vc"><div class="hd"><div class="s" id="vcs"></div><h2>🚶 拜訪杯數</h2><span class="rf" id="vcbk" onclick="go(gwLead()?'tdo':'home')">‹ 回去</span></div><div id="vcb"></div><div style="height:40px"></div></div>
 <div class="scr" id="tdo"><div class="hd"><div class="s" id="tds"></div><h2 id="tdh">✅ 今天要做</h2><span class="rf" id="tdsw" style="display:none" onclick="tdSw()"></span></div><div id="tdb"></div><div style="height:30px"></div></div>
 <div class="scr" id="tl"><div class="hd"><div class="s">可樂常用</div><h2 id="tlh"></h2></div><div class="box" id="tlf"></div><div id="tlr"></div><div style="height:20px"></div></div>
 <div class="scr" id="q"><div class="hd"><div class="s">老闆</div><h2>🔍 查詢</h2></div>
@@ -287,7 +289,7 @@ function logout() { ['app_s', 'app_n', 'app_tok', 'app_cache'].forEach(function 
 function show(v) {
   if (v === 'sc' && BOSS()) v = 's2';   // 11/10 可樂：兩店班表一起看
   CUR = v;
-  ['login', 'home', 'say', 'mt', 'kh', 'tl', 'q', 'ex', 'sg', 's2', 'tea', 'pd', 'gw', 'sgs', 'rv', 'tdo', 'cln', 'wr', 'tk', 'ws', 'gone'].forEach(function (x) { $(x).classList.toggle('on', x === v); });
+  ['login', 'home', 'say', 'mt', 'kh', 'tl', 'q', 'ex', 'sg', 's2', 'tea', 'pd', 'gw', 'sgs', 'rv', 'tdo', 'cln', 'wr', 'tk', 'ws', 'vc', 'gone'].forEach(function (x) { $(x).classList.toggle('on', x === v); });
   if (v !== 'sg') $('sgf').style.display = 'none';
   if (v === 'ex' && EXA()) { $('ex').classList.remove('on'); $('exf').style.display = 'flex'; exFrame(); } else $('exf').style.display = 'none';
   if (CUR0 === 'ex' && v !== 'ex' && EXA()) { LAST = 0; load(1); }   // 離開考試頁 → 看是不是交卷了
@@ -305,6 +307,7 @@ function show(v) {
   if (v === 'wr') { wrLoad(); window.scrollTo(0, 0); }
   if (v === 'cln') { clLoad(); window.scrollTo(0, 0); }
   if (v === 'tdo') { tdLoad(1); window.scrollTo(0, 0); }
+  if (v === 'vc') { vcLoad(); window.scrollTo(0, 0); }
   if (v === 'lv' || v === 'sc') frame();
   if (v === 'home') { load(0); if (DATA) mtRender(); }
   if (v === 'mt') { MTI = 0; mtRender(); window.scrollTo(0, 0); }
@@ -540,6 +543,7 @@ function teaCan() { return BOSS() || (TEA_OPEN && (!!(DATA && DATA.lead) || ['�
 function teaB(cc) { var b = cc / 10000; return b <= 0 ? '0' : (b % 1 ? b.toFixed(1) : String(b)); }
 function teaHome() {
   var t = DATA && DATA.tea, el = $('c5'); if (!el) return;
+  $('vct').style.display = DEV() ? 'none' : '';   // 12/31 拜訪杯數
   $('teat').style.display = gwLead() ? '' : 'none';   // 11/17 首頁精簡：員工在「今天要做」裡；幹部、儲備、可樂首頁照舊   // 11/15 留茶湯開放所有員工（看留量、填冰箱時間）
   $('pdt').style.display = gwLead() ? '' : 'none';   // 11/17 首頁精簡（幹部、儲備照舊）
   $('rvt').style.display = gwLead() ? '' : 'none';   // 11/15 開給大家（含公務機）   // 11/14 幹部、儲備也先打開（在崗位旁邊）   // 11/13 盤點：員工、幹部、可樂、公務機都會有；可樂先測，PD_ALL 改 true 才開給大家
@@ -1329,6 +1333,109 @@ function tdShifts() {
   return out;
 }
 function tdSw() { $('sw').onclick(); TD = null; tdLoad(1); }
+// ---------- 12/31 拜訪杯數：1/1 起每杯 5 元、個人一個月滿 80 杯 +500；大群回報 → 機器人記錄 → 幹部、儲備在這裡二段確認 ----------
+var VCD = null, VCM = 0, VCMON = 0, VCS = '', VCO = '', VCN = null, VCNT = 0;
+function vcYm(k) { var d = new Date(); if (d >= new Date(2026, 11, 28) && d < new Date(2027, 0, 1)) return k ? '202612' : '202701';   // 12/31 可樂：12/28–31 算新制（歸 1 月）
+  d.setDate(1); d.setMonth(d.getMonth() - k); return d.getFullYear() + ('0' + (d.getMonth() + 1)).slice(-2); }
+function vcQ() { return 's=' + (BOSS() ? (VCS || U.s) : U.s) + '&n=' + encodeURIComponent(U.n) + '&tok=' + U.tok + '&ym=' + vcYm(VCMON); }
+function vcTdRow() {   // 核對頁最上面一列
+  if (VCN === null || Date.now() - VCNT > 120000) {
+    VCNT = Date.now();
+    var L = BOSS() ? ['rh', 'fs'] : [U.s], got = 0, n = 0;
+    L.forEach(function (s) { api('op=vc&s=' + s + '&n=' + encodeURIComponent(U.n) + '&tok=' + U.tok + '&ym=' + vcYm(0)).then(function (j) { if (j.ok) n += j.pend; if (++got === L.length) { VCN = n; if (CUR === 'tdo') (BOSS() ? tdBossRender : tdRender)(); } }).catch(function () { }); });
+  }
+  var c = VCN || 0;
+  return '<div class="tdl" onclick="VCM=0;VCMON=0;go(\'vc\')"><div class="tdi"><span class="ic">' + (c ? '⬜️' : '✅') + '</span><div>🚶 拜訪核對<small>大群回報的拜訪杯數，確認後才算獎金</small></div><span class="r" style="color:' + (c ? '#c0392b' : '#2d7a3a') + '">' + (VCN === null ? '…' : c ? c + ' 筆待確認 ›' : '都確認了 ›') + '</span></div></div>';
+}
+function vcLoad() {
+  if (!U.tok) return;
+  var lead = gwLead() && !DEV();
+  if (!lead) VCM = 1;
+  $('vcbk').style.display = lead ? '' : 'none';
+  $('vcb').innerHTML = '<div class="card" style="margin-top:12px;color:var(--mu)">讀取中…</div>';
+  var want = VCM + vcQ();
+  api('op=' + (VCM ? 'vcme' : 'vc') + '&' + vcQ()).then(function (j) { if (want !== VCM + vcQ()) return; if (!j.ok) { $('vcb').innerHTML = '<div class="card" style="color:#c0392b">' + esc(j.err || '讀不到') + '</div>'; return; } VCD = j; vcRender(); })
+    .catch(function () { $('vcb').innerHTML = '<div class="card" style="color:#c0392b">網路不穩，請再試一次</div>'; });
+}
+function vcTabs() {
+  var lead = gwLead() && !DEV(), h = '<div style="margin:12px 16px 0">';
+  if (lead) h += '<span class="chip' + (VCM ? '' : ' f') + '" onclick="VCM=0;vcLoad()">✅ 核對</span><span class="chip' + (VCM ? ' f' : '') + '" onclick="VCM=1;vcLoad()">🙋 我的</span>　';
+  if (BOSS() && !VCM) h += '<span class="chip' + ((VCS || U.s) === 'rh' ? ' f' : '') + '" onclick="VCS=\'rh\';vcLoad()">熱河</span><span class="chip' + ((VCS || U.s) === 'fs' ? ' f' : '') + '" onclick="VCS=\'fs\';vcLoad()">鳳山中山</span>　';
+  h += '<span class="chip' + (VCMON ? '' : ' f') + '" onclick="VCMON=0;vcLoad()">這個月</span><span class="chip' + (VCMON ? ' f' : '') + '" onclick="VCMON=1;vcLoad()">上個月</span></div>';
+  return h;
+}
+function vcBar(c, goal) { var p = Math.min(100, Math.round(c / goal * 100)); return '<div style="height:8px;background:#f1ebe3;border-radius:4px;margin-top:6px;overflow:hidden"><div style="height:100%;width:' + p + '%;background:' + (c >= goal ? '#2d7a3a' : 'var(--ac)') + '"></div></div>'; }
+function vcMonLab() { var y = vcYm(VCMON); return Number(y.slice(4)) + ' 月'; }
+function vcRender() {
+  var J = VCD, h = vcTabs();
+  if (VCM) {   // 我的
+    var M = J.mine, c = Math.round(M.ok);
+    $('vcs').textContent = U.n + '・' + vcMonLab() + '（兩店合計）';
+    h += '<div class="card" style="margin-top:12px"><div style="display:flex;align-items:baseline;gap:6px"><span style="font-size:30px;font-weight:700;color:var(--tx)">' + M.ok + '</span>杯 已確認' + (M.pend ? '<span style="margin-left:auto;color:#b7791f">＋待確認 ' + M.pend + ' 杯</span>' : '') + '</div>' +
+      vcBar(c, J.goal) + '<div style="margin-top:6px;font-size:13px;color:var(--mu)">' + (M.left ? '再 ' + M.left + ' 杯到 ' + J.goal + ' 杯，多拿 ' + J.gb + ' 元' : '🎯 已經滿 ' + J.goal + ' 杯，多拿 ' + J.gb + ' 元') + '</div>' +
+      '<div style="margin-top:8px;font-size:16px">目前獎金 <b style="font-size:20px">' + M.bonus + '</b>元</div><div style="font-size:12px;color:var(--mu)">每杯 ' + J.per + ' 元・早晚班合計・跟別人一起去的杯數平分・待確認的要幹部確認後才算</div></div>';
+    h += '<div class="sec2">明細</div>';
+    if (!J.list.length) h += '<div class="card" style="color:var(--mu)">這個月還沒有拜訪紀錄。在大群回報後，隔天就會出現在這裡。</div>';
+    else h += '<div class="tdl" style="margin-top:0">' + J.list.map(function (x) {
+      return '<div class="tdi" style="padding:9px 14px"><span class="ic">' + (x.ok ? '✅' : '⏳') + '</span><div>' + esc(x.d + '（' + x.wk + '）' + x.unit) + '<small>' + esc(x.loc + (x.store === '鳳山中山' ? '・鳳山' : '') + (x.mate ? '・和 ' + x.mate + ' 平分' : '')) + '</small></div><span class="r" style="color:' + (x.ok ? '#2d7a3a' : '#b7791f') + '">' + x.cups + ' 杯</span></div>';
+    }).join('') + '</div>';
+    h += '<div style="margin:0 16px;color:var(--mu);font-size:12px">杯數不對或有漏掉的，次月 2 號前跟幹部說。</div>';
+    $('vcb').innerHTML = h; return;
+  }
+  // 核對（幹部、儲備、可樂）
+  $('vcs').textContent = J.store + '・' + vcMonLab();
+  h += '<div class="row2" style="margin-top:12px"><div class="card"><small>待確認</small><span class="big" style="color:' + (J.pend ? '#c0392b' : '#2d7a3a') + '">' + J.pend + ' 筆</span></div><div class="card"><small>拜訪總杯數</small><span class="big">' + J.total + ' 杯</span></div></div>';
+  if (J.ppl.length) {
+    h += '<div class="sec2">每個人（這間店）</div><div class="card">' + J.ppl.map(function (p) {
+      var c = Math.round(p.ok);
+      return '<div style="padding:6px 0;border-bottom:1px solid #f1ebe3"><div style="display:flex"><b style="color:var(--tx)">' + esc(p.n) + '</b><span>' + p.ok + ' 杯' + (p.pend ? '<span style="color:#b7791f">（＋待 ' + p.pend + '）</span>' : '') + '</span><span style="margin-left:auto">' + p.bonus + ' 元' + (c >= J.goal ? ' 🎯' : '') + '</span></div>' + vcBar(c, J.goal) + '</div>';
+    }).join('') + '<div style="font-size:12px;color:var(--mu);margin-top:6px">只算這間店；兩店都有去的，月結會合計</div></div>';
+  }
+  if (!J.rows.length) { h += '<div class="card" style="color:var(--mu)">這個月還沒有拜訪紀錄</div>'; $('vcb').innerHTML = h; return; }
+  var G = [], gi = {};
+  J.rows.forEach(function (x) { var k = x.d + '|' + x.who + '|' + x.loc + '|' + x.shift; if (!(k in gi)) { gi[k] = G.length; G.push({ d: x.d, wk: x.wk, who: x.who, loc: x.loc, shift: x.shift, L: [] }); } G[gi[k]].L.push(x); });
+  var days = {};
+  G.forEach(function (g) {
+    var cups = g.L.filter(function (x) { return x.ok !== '不算'; }).reduce(function (s, x) { return s + x.cups; }, 0), pend = g.L.filter(function (x) { return !x.ok; }).length;
+    h += '<div class="tdh" style="margin:12px 16px 0;padding:0;display:flex;align-items:center">' + esc(g.d + '（' + g.wk + '）' + g.who + '・' + (g.loc || '沒填地點') + (g.shift ? '・' + g.shift : '')) + '<span style="margin-left:auto">' + cups + ' 杯</span></div><div class="tdl" style="margin-top:4px">';
+    g.L.forEach(function (x) {
+      var st = x.ok === '確認' ? '✅' : x.ok === '不算' ? '🚫' : '⬜️', col = x.ok === '確認' ? '#2d7a3a' : x.ok === '不算' ? '#999' : '#c0392b';
+      h += '<div class="tdi" style="padding:9px 14px" onclick="vcOpen(' + x.r + ')"><span class="ic">' + st + '</span><div' + (x.ok === '不算' ? ' style="text-decoration:line-through;color:#999"' : '') + '>' + esc(x.unit) + (x.mate ? '<small>同行：' + esc(x.mate) + '（平分）</small>' : '') + '</div><span class="r" style="color:' + col + '">' + x.cups + ' 杯 ›</span></div>';
+      if (VCO == x.r) h += vcEd(x);
+    });
+    h += '</div>';
+    if (pend && !days[g.d]) { days[g.d] = 1; }
+  });
+  var pd = Object.keys(days);
+  if (pd.length) h = h.replace(vcTabs(), vcTabs() + '<div style="margin:8px 16px 0">' + pd.slice(0, 6).map(function (d) { return '<span class="chip" onclick="vcDay(\'' + d + '\')">✅ ' + d + ' 全部確認</span>'; }).join('') + '</div>');
+  h += '<div style="margin:6px 16px;color:var(--mu);font-size:12px">點一筆可以改杯數、加同行（杯數平分）、或標「不算拜訪」（例：櫃檯選錯外送、其實是現場客人）。</div>';
+  $('vcb').innerHTML = h;
+}
+var VCE = {};
+function vcOpen(r) { if (VCO == r) { VCO = ''; vcRender(); return; } VCO = r; var x = VCD.rows.filter(function (y) { return y.r === r; })[0]; VCE = { cups: x.cups, mate: x.mate ? x.mate.split(/[、,，\s]+/).filter(String) : [] }; vcRender(); }
+function vcEd(x) {
+  var R = (VCD.roster || []).filter(function (n) { return n !== x.who; });
+  return '<div style="padding:10px 14px 12px;background:#faf6f0;border-bottom:1px solid #f1ebe3">' +
+    '<div style="display:flex;align-items:center;gap:10px">杯數 <button class="chip" style="font-size:18px;padding:2px 12px" onclick="vcCup(-1)">−</button><b id="vccup" style="font-size:20px;color:var(--tx);min-width:28px;text-align:center">' + VCE.cups + '</b><button class="chip" style="font-size:18px;padding:2px 12px" onclick="vcCup(1)">＋</button></div>' +
+    '<div style="margin-top:8px;font-size:13px;color:var(--mu)">同行（一起去的人，杯數平分）</div><div>' + R.map(function (n) { return '<span class="chip' + (VCE.mate.indexOf(n) >= 0 ? ' f' : '') + '" onclick="vcMate(\'' + esc(n) + '\')">' + esc(n) + '</span>'; }).join('') + '</div>' +
+    '<div style="display:flex;gap:8px;margin-top:10px"><button class="btn" style="padding:10px;font-size:15px" onclick="vcSave(\'ok\')">✅ 確認</button><button class="btn" style="padding:10px;font-size:15px;background:#999;width:auto;flex:0 0 34%" onclick="vcSave(\'no\')">不算拜訪</button></div>' +
+    (x.ok ? '<div style="text-align:center;margin-top:8px"><span class="chip" onclick="vcSave(\'undo\')">改回待確認</span><small style="color:var(--mu)">　' + esc(x.ok) + (x.by ? '・' + x.by : '') + '</small></div>' : '') + '</div>';
+}
+function vcCup(d) { VCE.cups = Math.max(0, VCE.cups + d); $('vccup').textContent = VCE.cups; }
+function vcMate(n) { var i = VCE.mate.indexOf(n); if (i >= 0) VCE.mate.splice(i, 1); else VCE.mate.push(n); vcRender(); }
+function vcSave(act) {
+  if (act === 'no' && !confirm('這筆不算拜訪？（不會算進拜訪杯數）')) return;
+  bar('儲存中…');
+  api('op=vcset&' + vcQ() + '&r=' + VCO + '&act=' + act + '&cups=' + VCE.cups + '&mate=' + encodeURIComponent(VCE.mate.join('、'))).then(function (j) {
+    if (!j.ok) { bar(j.err || '失敗', 3000); return; }
+    bar(act === 'ok' ? '已確認' : act === 'no' ? '已標不算' : '已改回', 1200); VCD = j; VCO = ''; VCN = null; vcRender();
+  }).catch(function () { bar('網路不穩，請再試一次', 3000); });
+}
+function vcDay(d) {
+  if (!confirm(d + ' 還沒確認的全部確認？（杯數照機器人記的）')) return;
+  bar('儲存中…');
+  api('op=vcday&' + vcQ() + '&d=' + encodeURIComponent(d)).then(function (j) { if (!j.ok) { bar(j.err || '失敗', 3000); return; } bar('已確認', 1200); VCD = j; VCN = null; vcRender(); }).catch(function () { bar('網路不穩，請再試一次', 3000); });
+}
 function tdLoad(force) {
   if (!U.tok) return;
   if (BOSS()) return tdBossLoad(force);
@@ -1386,6 +1493,7 @@ function tdBossRender() {
     });
   });
   TD = save;
+  h = vcTdRow() + h;
   if (CUR === 'tdo') $('tdb').innerHTML = h;
   tdBadge(0);
 }
@@ -1410,6 +1518,7 @@ function tdRender() {
     h += '</div>';
   });
   if (sh.length) h = '<div style="margin:12px 16px 0;font-size:17px;font-weight:700;color:var(--tx)">完成 ' + (all - left) + ' / ' + all + '</div>' + h + '<div style="margin:0 16px;color:var(--mu);font-size:12px">清潔：每日看今天、週清看這週、月清看這個月；做完填代號就會打勾（回這頁按 ↻ 或重開）</div>';
+  if (gwLead()) h = vcTdRow() + h;
   if (CUR === 'tdo') $('tdb').innerHTML = paTd() + h;
   tdBadge(BOSS() || DEV() || gwLead() ? 0 : left);
 }
