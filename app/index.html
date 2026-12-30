@@ -1335,8 +1335,7 @@ function tdShifts() {
 function tdSw() { $('sw').onclick(); TD = null; tdLoad(1); }
 // ---------- 12/31 拜訪杯數：1/1 起每杯 5 元、個人一個月滿 80 杯 +500；大群回報 → 機器人記錄 → 幹部、儲備在這裡二段確認 ----------
 var VCD = null, VCM = 0, VCMON = 0, VCS = '', VCO = '', VCN = null, VCNT = 0;
-function vcYm(k) { var d = new Date(); if (d >= new Date(2026, 11, 28) && d < new Date(2027, 0, 1)) return k ? '202612' : '202701';   // 12/31 可樂：12/28–31 算新制（歸 1 月）
-  d.setDate(1); d.setMonth(d.getMonth() - k); return d.getFullYear() + ('0' + (d.getMonth() + 1)).slice(-2); }
+function vcYm(k) { var d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - k); return d.getFullYear() + ('0' + (d.getMonth() + 1)).slice(-2); }
 function vcQ() { return 's=' + (BOSS() ? (VCS || U.s) : U.s) + '&n=' + encodeURIComponent(U.n) + '&tok=' + U.tok + '&ym=' + vcYm(VCMON); }
 function vcTdRow() {   // 核對頁最上面一列
   if (VCN === null || Date.now() - VCNT > 120000) {
