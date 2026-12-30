@@ -357,7 +357,14 @@ function loadLoan() {
     rpc('loan_schedule_list', { p_token: ME.token, p_store: store, p_period: period })
   ])
     .then(([rows, sched]) => {
-      const open = rows.filter(r => r.status === '進行中');
+      const open = rows.filter(r => r.status === '進行中' && r.disbursed_at);
+      const waiting = rows.filter(r => r.status === '進行中' && !r.disbursed_at);
+      const waitCard = r => `<div class="card" style="margin:8px 0"><b>${esc(r.name)}</b>　${esc(r.kind)}借支 ${r.amount} 元<br>`
+        + `<span class="sub">${esc(r.sign_state)}　借出日 ${esc(String(r.created_at || '').slice(0, 10))}</span>`
+        + (isOwner() && r.sign_state === '已簽名'
+          ? `<div style="margin-top:8px"><button class="btn small" data-disburse="${r.id}" data-name="${esc(r.name)}">確認已匯款</button></div>`
+          : '')
+        + '</div>';
       const pend = sched.filter(s => s.status === '待扣');
       const due = pend.reduce((s, r) => s + r.planned_amount, 0);
       const overdue = pend.filter(s => s.due_period < period).reduce((s, r) => s + r.planned_amount, 0);
@@ -378,9 +385,11 @@ function loadLoan() {
         + `總欠 ${owed} 元（${people} 人，進行中 ${open.length} 筆）<br>`
         + `${period} 應扣 ${due} 元（其中逾期未扣 ${overdue} 元）<br>`
         + `扣完後還剩 ${owed - due} 元</div>`
+        + (waiting.length ? '<div class="lbl">待簽名／待匯款（未匯款不扣款）</div>' + waiting.map(waitCard).join('') : '')
         + (open.length ? open.map(card).join('') : '<div class="sub">目前沒有進行中的借支</div>')
         + (rows.length > open.length ? '<div class="lbl">已還清</div>' + rows.filter(r => r.status !== '進行中').map(card).join('') : '');
       el.querySelectorAll('[data-repay]').forEach(b => b.onclick = () => repayLoan(b.dataset.repay, b.dataset.name));
+      el.querySelectorAll('[data-disburse]').forEach(b => b.onclick = () => loanDisburse(b.dataset.disburse, b.dataset.name));
     })
     .catch(e => { el.innerHTML = `<div class="sec"><span>借支總表</span></div><div class="err">${esc(loanErrText(e))}</div>`; });
 }
@@ -390,18 +399,80 @@ function loadMyLoan() {
   el.innerHTML = `<div class="sec"><span>我的借支</span></div><div class="sub">載入中…</div>`;
   rpc('loan_my', { p_token: ME.token })
     .then(rows => {
-      const open = rows.filter(r => r.status === '進行中');
+      const open = rows.filter(r => r.status === '進行中' && r.disbursed_at);
       const left = open.reduce((s, r) => s + r.balance, 0);
-      const card = r => `<div class="card" style="margin:8px 0"><b>${esc(r.kind)}借支</b>　${esc(r.status)}<br>`
+      const SIGN_TXT = { '待簽名': '請簽名', '已簽名': '已簽名，等待匯款', '已匯款': '' };
+      const card = r => `<div class="card" style="margin:8px 0"><b>${esc(r.kind)}借支</b>　${esc(r.sign_state === '已匯款' ? r.status : r.sign_state)}<br>`
         + `借 ${r.amount} 元，剩 ${r.balance} 元`
         + (r.kind === '分期' ? `，每月扣 ${r.monthly_deduction} 元` : '，發薪時依安排扣款')
+        + (r.sign_state === '已匯款' && r.first_due ? `<br><span class="sub">下次扣款 ${esc(r.first_due)}</span>` : '')
         + `<br><span class="sub">借出日 ${esc(String(r.created_at || '').slice(0, 10))}</span>`
-        + (r.note ? `<br><span class="sub">${esc(r.note)}</span>` : '') + '</div>';
+        + (r.note ? `<br><span class="sub">${esc(r.note)}</span>` : '')
+        + (SIGN_TXT[r.sign_state] && r.sign_state !== '已匯款' ? `<br><span class="sub">${esc(SIGN_TXT[r.sign_state])}</span>` : '')
+        + (r.sign_state === '待簽名' ? `<div style="margin-top:8px"><button class="btn small" data-sign="${r.id}">簽名</button></div>` : '')
+        + '</div>';
       el.innerHTML = `<div class="sec"><span>我的借支</span></div>`
         + `<div class="sub">目前還剩 ${left} 元（${open.length} 筆進行中）</div>`
         + (rows.length ? rows.map(card).join('') : '<div class="sub">目前沒有借支紀錄</div>');
+      el.querySelectorAll('[data-sign]').forEach(b => b.onclick = () => renderSignSheet(rows.find(x => String(x.id) === b.dataset.sign)));
     })
     .catch(e => { el.innerHTML = `<div class="sec"><span>我的借支</span></div><div class="err">${esc(loanErrText(e))}</div>`; });
+}
+// 借支同意書（員工在 APP 內簽名）：抬頭依門市帶出公司名稱
+function renderSignSheet(r) {
+  const el = $('loanView');
+  if (!r) return loadMyLoan();
+  const co = r.store === '熱河' ? '薰品企業社（熱河門市）' : '葶品企業社（鳳山中山門市）';
+  const terms = r.kind === '分期' ? `分期，每月扣 ${r.monthly_deduction} 元` : '一般，發薪時依老闆安排扣款';
+  el.innerHTML = `<div class="sec"><span>借支同意書</span></div>`
+    + `<div class="card" style="margin:8px 0"><b>${esc(co)}</b><br><span class="sub">借出日 ${esc(String(r.created_at || '').slice(0, 10))}</span>`
+    + `<div style="margin-top:8px">借支金額　${r.amount} 元<br>種類　${esc(terms)}<br>第一次扣款　${esc(r.first_due || '發薪時依安排')}</div></div>`
+    + `<div class="sub">本人已確認以上借支金額與扣款方式，同意依此內容辦理。</div>`
+    + `<canvas id="signPad" style="display:block;width:100%;height:160px;margin-top:8px;border:1px dashed #999;border-radius:8px;touch-action:none;background:#fff"></canvas>`
+    + `<div class="err" id="signErr"></div>`
+    + `<div style="display:flex;gap:8px;margin-top:8px"><button class="btn small" id="signClr">重寫</button><button class="btn" id="signGo">確認簽名</button></div>`
+    + `<div style="margin-top:8px"><button class="btn small" id="signBack">返回</button></div>`;
+  $('signBack').onclick = () => loadMyLoan();
+  const cv = $('signPad'), ctx = cv.getContext('2d');
+  const dpr = window.devicePixelRatio || 1;
+  cv.width = cv.clientWidth * dpr; cv.height = cv.clientHeight * dpr;
+  ctx.scale(dpr, dpr);
+  ctx.lineWidth = 2.2; ctx.lineCap = 'round'; ctx.strokeStyle = '#111';
+  let drawing = false, inked = false, last = null;
+  const pos = e => { const b = cv.getBoundingClientRect(); return { x: e.clientX - b.left, y: e.clientY - b.top }; };
+  cv.addEventListener('pointerdown', e => { drawing = true; last = pos(e); cv.setPointerCapture(e.pointerId); });
+  cv.addEventListener('pointermove', e => {
+    if (!drawing) return;
+    const p = pos(e);
+    ctx.beginPath(); ctx.moveTo(last.x, last.y); ctx.lineTo(p.x, p.y); ctx.stroke();
+    last = p; inked = true;
+  });
+  const up = () => { drawing = false; };
+  cv.addEventListener('pointerup', up);
+  cv.addEventListener('pointercancel', up);
+  $('signClr').onclick = () => { ctx.clearRect(0, 0, cv.width, cv.height); inked = false; };
+  $('signGo').onclick = () => {
+    if (!inked) { $('signErr').textContent = '請在框內簽名'; return; }
+    $('signErr').textContent = '';
+    const btn = $('signGo');
+    btn.disabled = true;
+    rpc('loan_sign', { p_token: ME.token, p_loan_id: r.id, p_image: cv.toDataURL('image/png') })
+      .then(res => {
+        el.innerHTML = `<div class="sec"><span>借支同意書</span></div>`
+          + `<div class="card" style="margin:8px 0">已完成簽名　${esc((res && res.at) || '')}<br><span class="sub">等待老闆匯款，匯款後才會開始扣款</span></div>`
+          + `<button class="btn small" id="signBack">返回我的借支</button>`;
+        $('signBack').onclick = () => loadMyLoan();
+      })
+      .catch(e => { btn.disabled = false; $('signErr').textContent = loanErrText(e); });
+  };
+}
+// 老闆匯款（必須已簽名）：匯款後納入扣款
+function loanDisburse(id, name) {
+  $('loanErr').textContent = '';
+  if (!confirm(`確認已匯款給 ${name}？匯款後這筆借支會納入扣款。`)) return;
+  rpc('loan_disburse', { p_token: ME.token, p_loan_id: +id })
+    .then(() => loadLoan())
+    .catch(e => { const x = $('loanErr'); if (x) x.textContent = loanErrText(e); });
 }
 function repayLoan(id, name) {
   const period = $('rpm' + id).value, amt = +$('rpa' + id).value;
