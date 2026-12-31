@@ -1738,10 +1738,11 @@ function spSend(ok) {
   var x = (($('spx') && $('spx').value) || '').trim();
   if (!ok && !x) { bar('先寫哪裡有問題', 2000); $('spx').focus(); return; }
   SPT.busy = true; bar('記錄中…');
-  api(spQ() + '&act=set&ok=' + (ok ? 1 : 0) + '&c=' + encodeURIComponent(SPT.c) + '&w=' + encodeURIComponent(SPT.w) + '&x=' + encodeURIComponent(x)).then(function (j) {
+  var spq = spQ() + '&act=set&ok=' + (ok ? 1 : 0) + '&c=' + encodeURIComponent(SPT.c) + '&w=' + encodeURIComponent(SPT.w) + '&x=' + encodeURIComponent(x);
+  fetch(EXEC + '?api=app&' + spq).then(function (r) { return r.text().then(function (t) { try { return JSON.parse(t); } catch (e) { throw new Error('HTTP ' + r.status + '：' + t.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120)); } }); }).then(function (j) {   // 12/31 送不出去時把真正的錯誤秀出來
     SPT.busy = false;
     if (j.ok) { SPT.d = j; SPT.x = ''; SPT.del = 0; spRender(); bar(ok ? '已記：沒問題' : '已記：有問題（幹部考核會扣分）', 2200); } else bar(j.err || '沒存到，請再按一次', 2500);
-  }).catch(function () { SPT.busy = false; bar('網路不穩，請再按一次', 2500); });
+  }).catch(function (e) { SPT.busy = false; bar('沒存到（' + String(e && e.message || e).slice(0, 140) + '）', 15000); });
 }
 function spDel(r) {
   if (SPT.busy) return; SPT.busy = true; bar('刪除中…');
