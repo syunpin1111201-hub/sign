@@ -773,7 +773,7 @@ document.addEventListener('visibilitychange', function () {
   var k = 'exlv_' + c.t;
   if (document.hidden) {
     var n = (Number(LS(k)) || 0) + 1; LS(k, n);
-    try { fetch(EXEC + '?api=app&op=exlv&s=' + U.s + '&n=' + encodeURIComponent(U.n) + '&tok=' + U.tok + '&t=' + c.t + '&c=' + n, { keepalive: true }).catch(function () { }); } catch (e) { }
+    try { fetch(EXEC + '?api=app&op=exlv&s=' + U.s + '&n=' + encodeURIComponent(U.n) + '&tok=' + U.tok + '&t=' + c.t + '&cnt=' + n, { keepalive: true }).catch(function () { }); } catch (e) { }
   } else bar('⚠️ 考試中離開 App 已通知幹部（第 ' + (LS(k) || 1) + ' 次）', 4000);
 });
 [].forEach.call(document.querySelectorAll('.nav div'), function (d) { d.onclick = function () { go(d.getAttribute('data-v')); }; });
@@ -1738,7 +1738,7 @@ function spSend(ok) {
   var x = (($('spx') && $('spx').value) || '').trim();
   if (!ok && !x) { bar('先寫哪裡有問題', 2000); $('spx').focus(); return; }
   SPT.busy = true; bar('記錄中…');
-  var spq = spQ() + '&act=set&ok=' + (ok ? 1 : 0) + '&c=' + encodeURIComponent(SPT.c) + '&w=' + encodeURIComponent(SPT.w) + '&x=' + encodeURIComponent(x);
+  var spq = spQ() + '&act=set&ok=' + (ok ? 1 : 0) + '&cat=' + encodeURIComponent(SPT.c) + '&w=' + encodeURIComponent(SPT.w) + '&x=' + encodeURIComponent(x);
   fetch(EXEC + '?api=app&' + spq).then(function (r) { return r.text().then(function (t) { try { return JSON.parse(t); } catch (e) { throw new Error('HTTP ' + r.status + '：' + t.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 120)); } }); }).then(function (j) {   // 12/31 送不出去時把真正的錯誤秀出來
     SPT.busy = false;
     if (j.ok) { SPT.d = j; SPT.x = ''; SPT.del = 0; spRender(); bar(ok ? '已記：沒問題' : '已記：有問題（幹部考核會扣分）', 2200); } else bar(j.err || '沒存到，請再按一次', 2500);
