@@ -1334,14 +1334,18 @@ function tdShifts() {
 }
 function tdSw() { $('sw').onclick(); TD = null; tdLoad(1); }
 // ---------- 12/31 拜訪杯數：1/1 起每杯 5 元、個人一個月滿 80 杯 +500；大群回報 → 機器人記錄 → 幹部、儲備在這裡二段確認 ----------
-var VCD = null, VCM = 0, VCMON = 0, VCS = '', VCO = '', VCN = null, VCNT = 0;
+var VCD = null, VCM = 0, VCMON = 0, VCS = '', VCO = '', VCN = null, VCNT = 0, VCP = 0;
 function vcYm(k) { var d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - k); return d.getFullYear() + ('0' + (d.getMonth() + 1)).slice(-2); }
 function vcQ() { return 's=' + (BOSS() ? (VCS || U.s) : U.s) + '&n=' + encodeURIComponent(U.n) + '&tok=' + U.tok + '&ym=' + vcYm(VCMON); }
 function vcTdRow() {   // 核對頁最上面一列
-  if (VCN === null || Date.now() - VCNT > 120000) {
-    VCNT = Date.now();
+  // 12/31 修：只在核對頁才拿、同時只拿一次、失敗 2 分鐘內不重拿（之前背景一直重拿，請求太多害其他功能顯示網路不穩）
+  if (CUR === 'tdo' && !VCP && Date.now() - VCNT > 120000) {
+    VCNT = Date.now(); VCP = 1;
     var L = BOSS() ? ['rh', 'fs'] : [U.s], got = 0, n = 0;
-    L.forEach(function (s) { api('op=vc&s=' + s + '&n=' + encodeURIComponent(U.n) + '&tok=' + U.tok + '&ym=' + vcYm(0)).then(function (j) { if (j.ok) n += j.pend; if (++got === L.length) { VCN = n; if (CUR === 'tdo') (BOSS() ? tdBossRender : tdRender)(); } }).catch(function () { }); });
+    L.forEach(function (s) {
+      var done = function () { if (++got < L.length) return; VCP = 0; VCN = n; if (CUR === 'tdo') (BOSS() ? tdBossRender : tdRender)(); };
+      api('op=vc&s=' + s + '&n=' + encodeURIComponent(U.n) + '&tok=' + U.tok + '&ym=' + vcYm(0)).then(function (j) { if (j.ok) n += j.pend; done(); }).catch(done);
+    });
   }
   var c = VCN || 0;
   return '<div class="tdl" onclick="VCM=0;VCMON=0;go(\'vc\')"><div class="tdi"><span class="ic">' + (c ? '⬜️' : '✅') + '</span><div>🚶 拜訪核對<small>大群回報的拜訪杯數，確認後才算獎金</small></div><span class="r" style="color:' + (c ? '#c0392b' : '#2d7a3a') + '">' + (VCN === null ? '…' : c ? c + ' 筆待確認 ›' : '都確認了 ›') + '</span></div></div>';
@@ -1427,13 +1431,13 @@ function vcSave(act) {
   bar('儲存中…');
   api('op=vcset&' + vcQ() + '&r=' + VCO + '&act=' + act + '&cups=' + VCE.cups + '&mate=' + encodeURIComponent(VCE.mate.join('、'))).then(function (j) {
     if (!j.ok) { bar(j.err || '失敗', 3000); return; }
-    bar(act === 'ok' ? '已確認' : act === 'no' ? '已標不算' : '已改回', 1200); VCD = j; VCO = ''; VCN = null; vcRender();
+    bar(act === 'ok' ? '已確認' : act === 'no' ? '已標不算' : '已改回', 1200); VCD = j; VCO = ''; VCN = j.pend; vcRender();
   }).catch(function () { bar('網路不穩，請再試一次', 3000); });
 }
 function vcDay(d) {
   if (!confirm(d + ' 還沒確認的全部確認？（杯數照機器人記的）')) return;
   bar('儲存中…');
-  api('op=vcday&' + vcQ() + '&d=' + encodeURIComponent(d)).then(function (j) { if (!j.ok) { bar(j.err || '失敗', 3000); return; } bar('已確認', 1200); VCD = j; VCN = null; vcRender(); }).catch(function () { bar('網路不穩，請再試一次', 3000); });
+  api('op=vcday&' + vcQ() + '&d=' + encodeURIComponent(d)).then(function (j) { if (!j.ok) { bar(j.err || '失敗', 3000); return; } bar('已確認', 1200); VCD = j; VCN = j.pend; vcRender(); }).catch(function () { bar('網路不穩，請再試一次', 3000); });
 }
 function tdLoad(force) {
   if (!U.tok) return;
