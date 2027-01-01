@@ -451,7 +451,8 @@ function loadPersonDetail(empId, name) {
         + `<button class="btn small ghost" id="lpBack" style="margin-bottom:10px">← 返回總表</button>`
         + `<div class="err" id="loanErr"></div>`
         + `<div class="lstat"><div><div class="k">總欠</div><div class="v">${f(owed)} 元</div></div><div class="hl"><div class="k">${period} 應扣</div><div class="v">${f(dueNow)} 元</div></div></div>`
-        + `<div class="lbl">借支</div>` + (d.loans.length ? d.loans.map(loanCard).join('') : '<div class="sub">沒有借支紀錄</div>')
+        + `<div class="lbl">進行中的借支</div>` + (open.length ? open.map(loanCard).join('') : '<div class="sub">目前沒有進行中的借支</div>')
+        + (d.loans.length > open.length ? `<details style="margin-top:10px"><summary class="lbl" style="cursor:pointer">已還清紀錄（${d.loans.length - open.length} 筆）</summary>${d.loans.filter(l => !(l.status === '進行中' && l.disbursed)).map(loanCard).join('')}</details>` : '')
         + `<div class="lbl">扣款紀錄（最新在上）</div>` + (sorted.length ? sorted.map(schedRow).join('') : '<div class="sub">還沒有扣款紀錄</div>');
       $('lpBack').onclick = () => { LOAN_PERSON = null; loadLoan(); };
       el.querySelectorAll('[data-pconfirm]').forEach(b => b.onclick = () => personConfirm(b.dataset.pconfirm));
