@@ -433,9 +433,15 @@ function loadPersonDetail(empId, name) {
       const open = d.loans.filter(l => l.status === '進行中' && l.disbursed);
       const owed = open.reduce((s, l) => s + l.balance, 0);
       const dueNow = d.schedule.filter(s => s.status === '待扣' && s.due <= period).reduce((s, x) => s + x.amount, 0);
-      const loanCard = l => `<div class="lcard"><div class="lsum"><b>${esc(l.kind)}借支</b><span class="lamt">剩 ${f(l.balance)} 元</span></div>`
-        + `<div class="lmut">借 ${f(l.amount)} 元 · ${l.kind === '分期' ? '每月扣 ' + f(l.monthly) + ' 元' : '發薪時依安排扣款'}</div>`
-        + `<div class="lmut">借出日 ${esc(l.created)}${l.note ? ' · ' + esc(l.note) : ''}${l.disbursed ? '' : ' · 尚未匯款'}</div></div>`;
+      const loanCard = l => {
+        const paid = Math.max(0, l.amount - l.balance);
+        const pct = l.amount ? Math.min(100, Math.round(paid * 100 / l.amount)) : 0;
+        const st = l.status === '已還清' ? '<span class="ltag">已還清</span>' : (l.disbursed ? '<span class="ltag fq">進行中</span>' : '<span class="ltag fq">尚未匯款</span>');
+        return `<div class="lcard"><div class="lsum"><span><b>${esc(l.kind)}借支</b>${st}</span><span class="lamt">剩 ${f(l.balance)} 元</span></div>`
+          + `<div class="lmut">借 ${f(l.amount)} 元 · 已還 ${f(paid)} 元 · ${l.kind === '分期' ? '每月扣 ' + f(l.monthly) + ' 元' : '發薪時依安排扣款'}</div>`
+          + `<div style="height:8px;background:#EEF3F9;border-radius:6px;margin:8px 0;overflow:hidden"><div style="height:100%;width:${pct}%;background:#FAC775"></div></div>`
+          + `<div class="lmut">借出日 ${esc(l.created)}${l.note ? ' · ' + esc(l.note) : ''}</div></div>`;
+      };
       const schedRow = s => {
         const tag = s.status === '已扣' ? '<span class="ltag">已扣</span>'
           : (s.due < period ? '<span class="ltag fq">逾期未扣</span>' : '<span class="ltag fq">待扣</span>');
