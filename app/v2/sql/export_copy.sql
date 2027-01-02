@@ -58,8 +58,8 @@ begin
       'rows', (select coalesce(json_agg(json_build_array(s.loan_id, l.store, e.name, s.due_period, s.planned_amount, s.status, to_char(s.paid_at at time zone 'Asia/Taipei', 'YYYY-MM-DD HH24:MI'))
         order by s.due_period desc, l.store, s.id), '[]'::json) from loan_schedule s join loans l on l.id = s.loan_id join employees e on e.id = l.employee_id)),
     json_build_object('name', '支出', 'head', json_build_array('日期','門市','分攤','項目','金額','熱河','鳳山中山','付款方式','誰先付','備註','打的時間','狀態'),
-      'rows', (select coalesce(json_agg(json_build_array(spent_on, store, split, item, amount, rehe_amount, fengshan_amount, pay_method, payer, note,
-        to_char(created_at at time zone 'Asia/Taipei', 'YYYY-MM-DD HH24:MI'), case when voided_at is null then '' else '已刪除' end) order by spent_on desc, id desc), '[]'::json) from expenses)),
+      'rows', (select coalesce(json_agg(json_build_array(spent_on, coalesce(store, '沒分到店'), split, item, amount, rehe_amount, fengshan_amount, coalesce(pay_method, old_pay), payer, note,
+        to_char(created_at at time zone 'Asia/Taipei', 'YYYY-MM-DD HH24:MI'), case when voided_at is not null then '已刪除' when check_note is not null then '要確認：' || check_note when from_old then '舊檔' else '' end) order by spent_on desc, id desc), '[]'::json) from expenses)),
     json_build_object('name', '簽收單', 'head', json_build_array('單號','門市','姓名','種類','名稱','金額','在哪裡簽','開單時間','簽名時間','狀態','備註'),
       'rows', (select coalesce(json_agg(json_build_array(r.id, e.store, e.name, r.kind, r.title, r.amount, r.place,
         to_char(r.created_at at time zone 'Asia/Taipei', 'YYYY-MM-DD HH24:MI'), to_char(r.signed_at at time zone 'Asia/Taipei', 'YYYY-MM-DD HH24:MI'),

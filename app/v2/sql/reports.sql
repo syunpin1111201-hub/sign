@@ -56,7 +56,7 @@ create or replace function public._report_json(p_month text) returns jsonb langu
     'joined', (select count(*) from employees e where e.store = s.code and e.hire_date between d.a and d.z),
     'gone', (select count(*) from employees e where e.store = s.code and e.leave_date between d.a and d.z),
     'score', (select round(avg((_rev_sum(r.id) ->> 'total')::numeric), 1) from reviews r where r.store = s.code and r.period = p_month),
-    'app_exp', (select sum(case when s.code = '熱河' then x.rehe_amount else x.fengshan_amount end) from expenses x where x.voided_at is null and x.spent_on between d.a and d.z),
+    'app_exp', (select sum(case when s.code = '熱河' then x.rehe_amount else x.fengshan_amount end) from expenses x where x.voided_at is null and not x.from_old and x.spent_on between d.a and d.z),
     'citrus', (select jsonb_build_object('cups', c.cups, 'rate', c.rate, 'rows', c.rows) from report_citrus c where c.store = s.code and c.month = p_month),
     'wtop', (select coalesce(jsonb_agg(jsonb_build_object('n', w.name, 'a', w.amount) order by w.amount desc), '[]') from (select * from report_waste w where w.store = s.code and w.month = p_month order by w.amount desc limit 20) w)))
     from stores s left join report_month m on m.store = s.code and m.month = p_month left join report_traffic t on t.store = s.code and t.month = p_month)) from d

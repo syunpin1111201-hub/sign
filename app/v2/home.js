@@ -270,11 +270,14 @@ let EX = null, EXL = null, busy = false;
 const chips = (k, L, cur) => `<div class="cs">${L.map(o => `<button data-pick="${k}|${o}" aria-pressed="${o === cur}">${o}</button>`).join('')}</div>`;
 const inp = (k, l, v, a, opt) => `<label class="fl">${l}${opt ? ' <em>可以不填</em>' : ''}<input data-in="${k}" value="${esc(v)}" ${a || ''}></label>`;
 function pageExp() {
-  const v = EX || (EX = freshExp()), ym = today().slice(0, 7);
-  return head('打支出', '', 'add') + `<div class="body"><div class="box"><div class="fl">門市${chips('st', [...STORES, '共用'], v.st)}</div>${v.st === '共用' ? `<div class="fl">怎麼分攤${chips('sp', SPLIT, v.sp)}</div>` : ''}${inp('it', '項目', v.it, 'placeholder="例：清潔用品"')}${inp('am', '金額', v.am, 'inputmode="numeric" placeholder="例：1250"')}<div class="fl">付款方式${chips('pay', PAY, v.pay)}</div>${inp('dt', '哪一天', v.dt, `type="date" max="${today()}"`)}${inp('by', '誰先付的', v.by, 'placeholder="沒有就不用填"', 1)}${inp('no', '備註', v.no, '', 1)}<div class="err" id="exErr"></div><button class="cta" data-exp="1"${busy ? ' disabled' : ''}>${busy ? '送出中…' : '送出支出'}</button><p class="fine">先試用就好：這裡打的存在新版資料庫，還沒有接回支出表，月底損益不會算到。真的支出先照舊從舊版打。</p></div>
- <div class="sec"><h2>${+ym.slice(5)} 月打的</h2><span>${EXL && EXL.v ? money(EXL.v.reduce((t, x) => t + x.amount, 0)) + ' 元' : ''}</span></div><div class="list">${!EXL ? '<p class="ld">載入中…</p>' : !EXL.v ? `<p class="ld">${fail(EXL)}</p>` : EXL.v.map(x => `<div class="row" style="grid-template-columns:minmax(0,1fr) auto"><span><b>${esc(x.item)}　${money(x.amount)}</b><small>${md(x.date)}・${x.store}${x.split ? `（熱河 ${f(x.rehe)}、鳳山 ${f(x.fengshan)}）` : ''}・${x.pay}${x.payer ? '・' + esc(x.payer) + '先付' : ''}${x.note ? '・' + esc(x.note) : ''}</small></span><button class="ckb2" data-void="${x.id}">刪除</button></div>`).join('') || '<p class="ld">這個月還沒有</p>'}</div></div>`;
+  const v = EX || (EX = freshExp()), ym = EXM || today().slice(0, 7);
+  return head('打支出', '', 'add') + `<div class="body"><div class="box"><div class="fl">門市${chips('st', [...STORES, '共用'], v.st)}</div>${v.st === '共用' ? `<div class="fl">怎麼分攤${chips('sp', SPLIT, v.sp)}</div>` : ''}${inp('it', '項目', v.it, 'placeholder="例：清潔用品"')}${inp('am', '金額', v.am, 'inputmode="numeric" placeholder="例：1250"')}<div class="fl">付款方式${chips('pay', PAY, v.pay)}</div>${inp('dt', '哪一天', v.dt, `type="date" max="${today()}"`)}${inp('by', '誰先付的', v.by, 'placeholder="沒有就不用填"', 1)}${inp('no', '備註', v.no, '', 1)}<div class="err" id="exErr"></div><button class="cta" data-exp="1"${busy ? ' disabled' : ''}>${busy ? '送出中…' : '送出支出'}</button><p class="fine">先試用就好：這裡打的存在新版資料庫，還沒有接回支出表，月底損益不會算到。真的支出先照舊從舊版打。</p></div>${EXC && EXC.v && EXC.v.length ? `
+ <div class="sec"><h2>要確認 ${EXC.v.length} 筆</h2></div><div class="list">${EXC.v.map(x => expRow(x, 1)).join('')}</div>` : ''}
+ <div class="sec"><h2>${ym.slice(0, 4)} 年 ${+ym.slice(5)} 月</h2><span><button class="ckb2" data-exm="-1" aria-label="上個月">‹</button> <button class="ckb2" data-exm="1" aria-label="下個月"${ym >= today().slice(0, 7) ? ' disabled' : ''}>›</button></span></div>${EXL && EXL.v && EXL.v.length ? `<p class="fine" style="margin:0 2px 8px">共 ${money(sumOf(EXL.v))} 元：熱河 ${money(EXL.v.reduce((t, x) => t + Number(x.rehe), 0))}、鳳山中山 ${money(EXL.v.reduce((t, x) => t + Number(x.fengshan), 0))}${EXL.v.some(x => !x.store) ? `、沒分到店 ${money(sumOf(EXL.v.filter(x => !x.store)))}` : ''}</p>` : ''}<div class="list">${!EXL ? '<p class="ld">載入中…</p>' : !EXL.v ? `<p class="ld">${fail(EXL)}</p>` : EXL.v.map(x => expRow(x)).join('') || '<p class="ld">這個月還沒有</p>'}</div>${EXL && EXL.v && EXL.v.some(x => x.old) ? '<p class="fine">寫「舊檔」的是從支出表補進來的，要改請先改支出表。</p>' : ''}</div>`;
 }
-const loadExp = () => call('expense_list', { p_month: today().slice(0, 7) }).then(r => { EXL = r; if (PAGE === 'exp') { keep(); draw(1); } });
+const expRow = (x, d) => `<div class="row" style="grid-template-columns:minmax(0,1fr) auto"><span><b>${esc(x.item)}　${money(x.amount)}</b><small>${d ? x.date.replace(/-/g, '/') : md(x.date)}・${x.store || '沒分到店'}${x.split ? `（熱河 ${f(x.rehe)}、鳳山 ${f(x.fengshan)}）` : ''}${x.pay ? '・' + esc(x.pay) : ''}${x.payer ? '・' + esc(x.payer) + '先付' : ''}${x.note ? '・' + esc(x.note) : ''}</small>${x.check ? `<small style="color:${C.red};font-weight:700">要確認：${esc(x.check)}</small>` : ''}</span>${x.old ? '<small>舊檔</small>' : `<button class="ckb2" data-void="${x.id}">刪除</button>`}</div>`;
+let EXM = '', EXC = null;
+const loadExp = () => { const m = EXM || today().slice(0, 7); EXC || call('expense_list', { p_month: 'check' }).then(r => { EXC = r; if (PAGE === 'exp') { keep(); draw(1); } }); return call('expense_list', { p_month: m }).then(r => { if (m !== (EXM || today().slice(0, 7))) return; EXL = r; if (PAGE === 'exp') { keep(); draw(1); } }); };
 const EXMSG = { amount_invalid: '金額要大於 0', name_required: '請填項目', date_invalid: '日期不對，不能填未來的日子' };
 const sayErr = e => { const m = EXMSG[e.code] || (e.pg === 'PGRST202' ? '這個功能還沒接好，資料沒有存' : e.code === 'forbidden' ? '登入過期了，請重新登入' : '沒有送出，網路不穩，再按一次就好'); return m; };
 function sendExp() {
@@ -503,13 +506,14 @@ $('home').addEventListener('click', e => {
   if (q.exp) { keep(); return sendExp(); }
   if (q.pub) { keep(); return sendPub(); }
   if (q.copy) return sendCopy();
+  if (q.exm) { keep(); EXM = addMonths(EXM || today().slice(0, 7), +q.exm); EXL = null; draw(1); loadExp(); return; }
   if (q.void) { const x = EXL.v.find(y => String(y.id) === q.void); if (confirm(`刪除「${x.item} ${f(x.amount)} 元」？`)) call('expense_void', { p_id: x.id }).then(r => { toast(r.v ? '刪掉了' : '沒有刪成功，再按一次'); loadExp(); }); }
 });
 
 // ---------- 進首頁 ----------
 function enterHome() {
   VIEW = ME.role === '老闆' ? '老闆' : ME.role === '幹部' ? '幹部' : '員工';
-  D = {}; MOD = SUB = ''; EX = EXL = PB = null; SIGN = SM = K = KL = KM = LD = LM = RP = A = AF = null; SL = freshSlip(); Object.keys(SH).forEach(k => delete SH[k]);
+  D = {}; MOD = SUB = ''; EX = EXL = EXC = PB = null; EXM = ''; SIGN = SM = K = KL = KM = LD = LM = RP = A = AF = null; SL = freshSlip(); Object.keys(SH).forEach(k => delete SH[k]);
   renderSwitch(); show('home'); open1();
 }
 (function boot() {

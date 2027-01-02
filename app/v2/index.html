@@ -6,7 +6,7 @@
 <title>我喜歡上班</title>
 <link rel="preconnect" href="https://ylspqmehskskhhrauwoo.supabase.co" crossorigin>
 <link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Chiron+GoRound+TC:wght@400;700;900&display=swap">
-<link rel="stylesheet" href="home.css?v=6">
+<link rel="stylesheet" href="home.css?v=7">
 <style>
   * { box-sizing: border-box; }
   .scr { display: none; min-height: 100vh; padding: 24px 16px 40px; }
@@ -745,7 +745,7 @@ function renderList() {
     const active = x.status === '在職' || x.status === '留職停薪';
     return `<div class="item" data-id="${esc(x.id)}">
       <div class="nm">${esc(x.name)}<span class="pill ${active ? '' : 'off'}">${esc(x.status)}</span>${PENDING_IDS.has(x.id) ? '<span class="pill">離職待完成</span>' : ''}</div>
-      <div class="sub">${esc(x.id)} · ${esc(x.store)} · ${esc(x.category || '')}${isOwner() ? ' · ' + esc(x.grade || '未設定等級') : ''}<br>到職 ${esc(x.hire_date || '')}${x.leave_date ? ' · 離職 ' + esc(x.leave_date) : ''}</div>
+      <div class="sub">${esc(x.id)} · ${esc(x.store)} · ${esc(x.category || '')}${isOwner() ? ' · ' + esc(x.grade || '未設定等級') : ''}<br>到職 ${esc(x.hire_date || '')}${x.leave_date ? (active ? ' · 預計離職 ' : ' · 離職 ') + esc(x.leave_date) : ''}</div>
     </div>`;
   }).join('');
   document.querySelectorAll('#list .item').forEach(el => el.onclick = () => openDetail(el.dataset.id));
@@ -804,11 +804,13 @@ function openDetail(id) {
       <div>類別</div><div>${esc(x.category || '')}</div>
       <div>到職日</div><div>${esc(x.hire_date || '')}</div>
       <div>轉正日</div><div>${esc(x.regular_date || '')}</div>
-      <div>離職日</div><div>${esc(x.leave_date || '')}</div>
+      <div>${active && x.leave_date ? '預計離職日' : '離職日'}</div><div>${esc(x.leave_date || '')}</div>
       <div>離職原因</div><div>${esc(x.leave_reason || '')}</div>
+      ${isOwner() ? `<div>生日</div><div>${esc(x.birthday || '')}</div>` : ''}
       <div>薪資制度</div><div>${esc(x.pay_system || '')}</div>
       ${isOwner() ? `<div>目前薪資</div><div>${esc(salary)}</div><div>等級</div><div>${esc(x.grade || '')}</div>` : ''}
     </div>
+    ${isOwner() && x.raises ? `<div class="sec" style="margin-top:14px"><span>調薪紀錄（${x.raises.length}）</span></div><div class="kv">${x.raises.map(r => `<div>${esc(r.date)}</div><div>${esc(r.from || '')} → ${esc(r.to || '')}（${esc(r.pay || '')}）<br><small>${esc(r.why || '')}</small></div>`).join('')}</div>` : ''}
     <div class="actions">${btns.join('')}</div>
     <div id="form"></div>
   </div>`);
@@ -915,9 +917,9 @@ $('btnNew').onclick = formNew;
 function refreshAfterChange() { closePanel(); loadStaff(); }
 
 </script>
-<script src="kao.js?v=6"></script>
-<script src="lead.js?v=6"></script>
-<script src="rep.js?v=6"></script>
-<script src="home.js?v=6"></script>
+<script src="kao.js?v=7"></script>
+<script src="lead.js?v=7"></script>
+<script src="rep.js?v=7"></script>
+<script src="home.js?v=7"></script>
 </body>
 </html>
