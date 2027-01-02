@@ -1,7 +1,9 @@
 /**
- * 我喜歡上班：班表發布（Apps Script 網頁應用程式）
+ * 我喜歡上班：班表發布＋檔案抄本（Apps Script 網頁應用程式）
+ * 貼上這一整份取代「班表發布」專案裡的程式，執行一次 setup（按授權），再用「管理部署 → 編輯 → 新版本」部署，網址不會變。
  * 綁定方式：獨立專案即可，部署為「網頁應用程式」，執行身分選「我」，存取權選「任何人」。
- * App 會把老闆的登入 token 一起送過來，資料庫會檢查權限，這裡不存放任何金鑰。
+ * App 會把老闆的登入 token 一起送過來，資料庫會檢查權限，程式裡不放任何金鑰。
+ * 檔案抄本：每 10 分鐘看一次資料庫，有變的分頁才重寫。專用金鑰由這裡自己產生，只放在這個專案的指令碼屬性，只能讀抄本要的資料。
  * 2027-01-02 版：沒寫名字、只寫一個字的支援班也會發布。改完要在 Apps Script 重新部署才會生效。
  */
 
@@ -167,6 +169,7 @@ function doPost(e) {
   };
   try {
     var body = JSON.parse(e.postData.contents);
+    if (body.action === 'copy') return out(copyNow_(body.token));
     var store = body.store, start = body.start, end = body.end;
     if (!SCHEDULE_SHEETS[store]) return out({ ok: false, error: 'store_invalid' });
     if (!/^\d{4}-\d{2}-\d{2}$/.test(start) || !/^\d{4}-\d{2}-\d{2}$/.test(end)) return out({ ok: false, error: 'date_invalid' });
@@ -214,4 +217,88 @@ function testParse() {
   var days = buildPublishDays_(tabs, '2026-12-20', '2027-01-02');
   Logger.log(JSON.stringify(days.slice(0, 2)));
   Logger.log('days=' + days.length);
+}
+
+// ---------- 檔案抄本 ----------
+var COPY_NAME = '我喜歡上班_資料抄本（只能看）';
+
+/** 第一次在編輯器執行：按授權、建檔案、設定每 10 分鐘看一次。可以重複執行。 */
+function setup() {
+  copyFile_();
+  copyTrigger_();
+  SpreadsheetApp.openById(SCHEDULE_SHEETS['熱河']).getName();
+  Logger.log('設定好了，可以部署新版本');
+}
+
+function copyTrigger_() {
+  var has = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'copyTick'; });
+  if (!has) ScriptApp.newTrigger('copyTick').timeBased().everyMinutes(10).create();
+}
+
+function rpc_(fn, arg) {
+  var res = UrlFetchApp.fetch(SB_URL + '/rest/v1/rpc/' + fn, { method: 'post', contentType: 'application/json', headers: { apikey: SB_KEY }, payload: JSON.stringify(arg), muteHttpExceptions: true });
+  var text = res.getContentText(), j = null;
+  try { j = JSON.parse(text); } catch (err) {}
+  if (res.getResponseCode() !== 200) throw new Error((j && j.message) || 'rpc_' + res.getResponseCode());
+  return j;
+}
+
+function sha_(s) {
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, s, Utilities.Charset.UTF_8).map(function (b) { return ('0' + (b & 255).toString(16)).slice(-2); }).join('');
+}
+
+/** App 按「抄一份」：先由資料庫確認是老闆，還沒連過就產生金鑰並登記，再馬上抄一次 */
+function copyNow_(token) {
+  var P = PropertiesService.getScriptProperties(), st = rpc_('export_status', { p_token: token });
+  if (!P.getProperty('COPY_KEY') || !st.linked) {
+    var key = Utilities.getUuid() + Utilities.getUuid();
+    rpc_('export_key_set', { p_token: token, p_hash: sha_(key) });
+    P.setProperty('COPY_KEY', key);
+  }
+  copyTrigger_();
+  return { ok: copyTick() };
+}
+
+function copyFile_() {
+  var P = PropertiesService.getScriptProperties(), id = P.getProperty('COPY_FILE');
+  if (id) return SpreadsheetApp.openById(id);
+  var ss = SpreadsheetApp.create(COPY_NAME), sh = ss.getSheets()[0].setName('說明');
+  sh.getRange(1, 1, 4, 1).setValues([['這份是「我喜歡上班」新版資料庫的抄本，自動更新。'], ['在這裡改不會回到 App，要改請在 App 改。下次更新時，這裡改的會被蓋掉。'], ['有薪資和借支，請不要分享給別人。'], ['班表看原本的 Google 班表，這裡不抄。']]);
+  sh.setColumnWidth(1, 640);
+  P.setProperty('COPY_FILE', ss.getId());
+  return ss;
+}
+
+/** 文字開頭是 = + - @ 的，前面加 '，避免被當成公式 */
+function cell_(v) {
+  if (v === null || v === undefined) return '';
+  return typeof v === 'string' && /^[=+\-@]/.test(v) ? "'" + v : v;
+}
+
+function copyTick() {
+  var P = PropertiesService.getScriptProperties(), key = P.getProperty('COPY_KEY'), lock = LockService.getScriptLock();
+  if (!key || !lock.tryLock(20000)) return false;
+  try {
+    var tabs = rpc_('export_load', { p_key: key });
+    if (!Array.isArray(tabs) || !tabs.length) throw new Error('沒有拿到資料');
+    var ss = copyFile_();
+    tabs.forEach(function (t) {
+      var h = sha_(JSON.stringify([t.head, t.rows])), sh = ss.getSheetByName(t.name);
+      if (sh && P.getProperty('H_' + t.name) === h) return;
+      if (!sh) sh = ss.insertSheet(t.name, ss.getSheets().length);
+      var w = t.head.length, all = [t.head].concat(t.rows.map(function (r) { return r.map(cell_); }));
+      if (sh.getMaxRows() < all.length) sh.insertRowsAfter(sh.getMaxRows(), all.length - sh.getMaxRows());
+      sh.getRange(1, 1, all.length, w).setValues(all);
+      var rest = sh.getLastRow() - all.length;
+      if (rest > 0) sh.getRange(all.length + 1, 1, rest, w).clearContent();
+      sh.setFrozenRows(1);
+      sh.getRange(1, 1, 1, w).setFontWeight('bold');
+      P.setProperty('H_' + t.name, h);
+    });
+    rpc_('export_mark', { p_key: key, p_url: 'https://docs.google.com/spreadsheets/d/' + ss.getId() + '/edit', p_error: null });
+    return true;
+  } catch (err) {
+    try { rpc_('export_mark', { p_key: key, p_url: null, p_error: String(err.message || err) }); } catch (e2) {}
+    return false;
+  } finally { lock.releaseLock(); }
 }

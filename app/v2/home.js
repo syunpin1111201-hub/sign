@@ -387,17 +387,33 @@ function slipClick(c, b) {
     const o = SIGN; o.go($('slPad').toDataURL('image/png')).then(() => { closeSign(); toast('簽好了'); o.done(); }, e => { b.disabled = false; b.textContent = '確認簽名'; const z = $('sgErr'); if (z) z.textContent = slErr(e); });
   }
 }
+// 檔案抄本：由班表發布那支 Apps Script 每 10 分鐘看一次，App 不等它
+let CP = null;
+const loadCopy = () => call('export_status').then(r => { CP = r; if (PAGE === 'copy') draw(1); });
+function pageCopy() {
+  const v = CP && CP.v, at = v && v.last_at;
+  return head('檔案抄本', '新版的資料，自動抄一份到 Google 檔案') + `<div class="body"><div class="box">${!CP ? '<p class="fine" style="margin:0">載入中…</p>' : !v ? `<p class="fine" style="margin:0">${fail(CP)}，等一下再打開看看。</p>` : `<h3>${at ? '上次更新 ' + when(at) : v.linked ? '連上了，還沒抄過' : '還沒連上'}</h3>${v.error ? '<p class="fine">最近一次沒有抄成功，會自己再試。</p>' : ''}${v.url ? `<a class="cta" href="${esc(v.url)}" target="_blank" rel="noopener">打開檔案</a>` : ''}<button class="cta${v.url ? ' g' : ''}" data-copy="1"${busy ? ' disabled' : ''} style="margin-top:10px">${busy ? '抄寫中，大約半分鐘…' : v.linked ? '現在更新' : '連上並抄第一份'}</button>`}<div class="err" id="cpErr"></div></div>
+ <div class="box"><p class="fine" style="margin-top:0">有：員工資料、調薪、借支、扣款、支出、簽收單、職能。</p><p class="fine">每 10 分鐘看一次，有變才更新。要改資料在 App 改，檔案裡改的不會回來。</p><p class="fine">檔案裡有薪資和借支，不要分享給別人。</p></div></div>`;
+}
+function sendCopy() {
+  const before = CP && CP.v && CP.v.last_at, wait = ms => new Promise(r => setTimeout(r, ms));
+  busy = true; draw(1);
+  fetch(SCHEDULE_URL, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ action: 'copy', token: ME.token }) }).catch(() => {}).then(async () => {
+    for (let i = 0; i < 12; i++) { const r = await call('export_status'); if (r.v) CP = r; if (r.v && r.v.last_at && r.v.last_at !== before) { busy = false; if (PAGE === 'copy') draw(1); toast('抄好了'); return; } await wait(3000); }
+    busy = false; if (PAGE === 'copy') draw(1); const z = $('cpErr'); if (z) z.textContent = '還沒有抄到，過一下再按一次；還是沒有就跟我說';
+  });
+}
 const pageSoon = (t, L) => () => head(t, '') + `<div class="body">${old(L)}</div>`;
 const pageMore = () => {
   const o = VIEW === '老闆', l = VIEW === '幹部';
-  return asView() + head(NAV[VIEW][NAV[VIEW].length - 1][1], '') + `<div class="body">${o ? line('week', '兩店班表', '', 'sch') + line('coin', '借支', '總表、扣款清單、新增', 'loan') + line('slip', '簽收單', '開單、當面簽、看紀錄', 'slip') + line('door', '離職待完成', '離職單、制服歸還', 'res') + line('note', '每月待辦', '', 'todo') : l ? line('id', '員工資料', '自己店的', 'emp') + line('door', '離職待完成', '', 'res') + line('coin', '我的借支', '', 'myloan') + line('slip', '我的簽收單', '簽名、看簽過的', 'slipmy') : line('coin', '我的借支', '', 'myloan') + line('slip', '我的簽收單', '簽名、看簽過的', 'slipmy')}
+  return asView() + head(NAV[VIEW][NAV[VIEW].length - 1][1], '') + `<div class="body">${o ? line('week', '兩店班表', '', 'sch') + line('coin', '借支', '總表、扣款清單、新增', 'loan') + line('slip', '簽收單', '開單、當面簽、看紀錄', 'slip') + line('door', '離職待完成', '離職單、制服歸還', 'res') + line('note', '每月待辦', '', 'todo') + line('out', '檔案抄本', '資料自動抄一份到 Google 檔案', 'copy') : l ? line('id', '員工資料', '自己店的', 'emp') + line('door', '離職待完成', '', 'res') + line('coin', '我的借支', '', 'myloan') + line('slip', '我的簽收單', '簽名、看簽過的', 'slipmy') : line('coin', '我的借支', '', 'myloan') + line('slip', '我的簽收單', '簽名、看簽過的', 'slipmy')}
  <div style="height:14px"></div>${old(o ? ['留茶湯', '幹部週報', '劃假', '今天核對', '查詢', '公告', '手機通知'] : l ? ['考核', '考試', '清潔驗收', '報廢', '營收報表', '入庫', '留茶湯', '週報', '劃假', '公告', '拜訪'] : ['劃假', '公告', '考試', '考核', '清潔表', '報廢', '營收報表', '留茶湯', '拜訪', '開會內容', '欠時數', '對可樂說'])}
  ${isOwner() && o ? `<div class="sec"><h2>看別人的畫面</h2><span>用你的帳號看排版</span></div><div class="cs"><button data-view="幹部">幹部畫面</button><button data-view="員工">員工畫面</button></div>` : ''}<div class="two2 eq"><button class="cta g" data-pw="1">改密碼</button><button class="cta g" data-out="1">登出</button></div></div>`;
 };
-const PAGES = { home: () => VIEW === '老闆' ? homeBoss() : homeMe(), sch: pageSch, shop: pageShop, my: pageMy, todo: pageTodo, add: pageAdd, exp: pageExp, pub: pagePub, slip: () => pageSlip(), slipmy: () => pageSlipMy(), more: pageMore, rep: pageSoon('報表', ['淨利', '營收', '人事成本', '耗損', '柚香307', '熱銷商品', '支出']), kao: pageSoon('考核', ['打考核', '考核面談']) };
+const PAGES = { home: () => VIEW === '老闆' ? homeBoss() : homeMe(), sch: pageSch, shop: pageShop, my: pageMy, todo: pageTodo, add: pageAdd, exp: pageExp, pub: pagePub, copy: pageCopy, slip: () => pageSlip(), slipmy: () => pageSlipMy(), more: pageMore, rep: pageSoon('報表', ['淨利', '營收', '人事成本', '耗損', '柚香307', '熱銷商品', '支出']), kao: pageSoon('考核', ['打考核', '考核面談']) };
 // 沿用原本程式的頁：[標題, 說明, 模組, 分頁]
 const MODS = { emp: ['員工資料', '點名字看詳細', '員工資料', ['員工主檔']], res: ['離職待完成', '兩個都勾完就會消失', '員工資料', ['離職待完成']], loan: ['借支', '', '借支', ['借支總表', '扣款清單', '新增借支']], loannew: ['借支單', '', '借支', ['新增借支']], myloan: ['我的借支', '', '我的借支', ['我的借支']] };
-const ALLOW = { 老闆: ['home', 'rep', 'add', 'kao', 'emp', 'more', 'sch', 'todo', 'exp', 'pub', 'slip', 'res', 'loan', 'loannew'], 幹部: ['home', 'shop', 'my', 'res', 'emp', 'myloan', 'slipmy', 'more'], 員工: ['home', 'my', 'myloan', 'slipmy', 'more'] };
+const ALLOW = { 老闆: ['home', 'rep', 'add', 'kao', 'emp', 'more', 'sch', 'todo', 'exp', 'pub', 'slip', 'copy', 'res', 'loan', 'loannew'], 幹部: ['home', 'shop', 'my', 'res', 'emp', 'myloan', 'slipmy', 'more'], 員工: ['home', 'my', 'myloan', 'slipmy', 'more'] };
 let MOD = '', SUB = '';
 
 function draw(stay) {
@@ -430,6 +446,7 @@ function open1() {
   if (MODS[PAGE]) { draw(); scrollTo(0, 0); openMod(); return; }
   if (PAGE === 'sch' || PAGE === 'shop' || PAGE === 'my') { SS.d = today(); SS.ym = SS.d.slice(0, 7); SS.n = ''; }
   if (PAGE === 'exp') { EXL = null; loadExp(); }
+  if (PAGE === 'copy') { CP = null; loadCopy(); }
   if (PAGE === 'slip') { SL.list = null; loadSlip(); }
   if (PAGE === 'slipmy') { SM = null; loadSlipMy(); }
   draw(); scrollTo(0, 0);
@@ -469,6 +486,7 @@ $('home').addEventListener('click', e => {
   if (q.pick) { keep(); const [k, o] = q.pick.split('|'); if (k === 'pst') PB.st = o; else if (k === 'pe') PB.pe = ['這', '下', '自'].indexOf(o[0]); else EX[k] = o; draw(1); return; }
   if (q.exp) { keep(); return sendExp(); }
   if (q.pub) { keep(); return sendPub(); }
+  if (q.copy) return sendCopy();
   if (q.void) { const x = EXL.v.find(y => String(y.id) === q.void); if (confirm(`刪除「${x.item} ${f(x.amount)} 元」？`)) call('expense_void', { p_id: x.id }).then(r => { toast(r.v ? '刪掉了' : '沒有刪成功，再按一次'); loadExp(); }); }
 });
 
