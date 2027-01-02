@@ -16,7 +16,10 @@ const short=l=>[l.n+(l.o?` ${l.o}`:''),l.sw.startsWith('黑糖')?'黑糖甜':l.s
 const ordTxt=o=>[`【${loc(o)}】`,...o.items.map(short),`${o.cups}杯 ${o.amt}元${flags(o).length?'｜'+flags(o).join('｜'):''}`].join('\n');
 const text=t=>[`${G().name} 第${t.n}趟 約${t.arr}送`,`共 ${sumC(O(t))} 杯 ${sumA(O(t))} 元，${O(t).length} 張單`,'',...(norm(t).length?['── 合併打 ──',...tally(norm(t)).map(x=>short(x.l)),'']:[]),...(spec(t).length?['── 單獨打 ──',...spec(t).flatMap(o=>[ordTxt(o),''])]:[]),'── 分裝，各櫃位 ──',...sorted(t).flatMap(o=>[ordTxt(o),''])].join('\n');
 const card=o=>`<article class="ord ${o.done?'done':''}"><h3>${esc(loc(o))}</h3><p class="small">${o.at} 送出${o.upd?`，${o.upd} 改過`:''}</p>${lines(o.items)}<div class="sum num"><span>${o.cups} 杯</span><span>${o.amt} 元</span></div>${flags(o).length?`<p class="flag">${esc(flags(o).join('、'))}</p>`:''}${o.phone?`<p class="mt">${o.pt?'會員電話':'電話'} <a class="tel num" href="tel:${esc(o.phone)}">${esc(o.phone)}</a></p>`:''}<label class="chk"><input type="checkbox" data-done="${o.id}" ${o.done?'checked':''}>已打進肚肚</label></article>`;
-const top=()=>`<div class="gs"><div class="wrap">${GS.map(g=>{const t=g.rounds.at(-1);return`<button type="button" data-g="${esc(g.id)}" aria-pressed="${!set&&g===G()}">${esc(g.name)}<small>${t?`${isOff(t)?'已截單':t.cut+' 截'}，${sumC(t.orders)} 杯`:'還沒開'}</small></button>`}).join('')}${me.owner?`<button type="button" data-a="openSet" aria-pressed="${!!set}">老闆設定<small>密碼、櫃位</small></button>`:''}</div></div>`;
+const unset=()=>pw?[...new Set(GS.map(g=>g.store))].filter(n=>!pw[n]):[];
+/* 老闆才有的一條，不用滑就看得到；有店還沒設密碼就變成提醒 */
+const bar=()=>{if(!me.owner||set)return'';const n=unset();return`<button class="own ${n.length?'need':''}" type="button" data-a="openSet"><span class="wrap"><span>${n.length?`<b>${esc(n.join('、'))}還沒設門市密碼</b><small>設好員工才打得開這一頁</small>`:'<b>老闆設定</b><small>密碼、時間、櫃位、網址</small>'}</span><i>${n.length?'去設密碼':'打開'}</i></span></button>`};
+const top=()=>`${bar()}<div class="gs"><div class="wrap">${GS.map(g=>{const t=g.rounds.at(-1);return`<button type="button" data-g="${esc(g.id)}" aria-pressed="${!set&&g===G()}">${esc(g.name)}<small>${t?`${isOff(t)?'已截單':t.cut+' 截'}，${sumC(t.orders)} 杯`:'還沒開'}</small></button>`}).join('')}</div></div>`;
 const view=()=>{const g=G(),t=shown();let h=top();
  if(!t)return h+`<div class="head"><div class="wrap"><h1>${esc(g.name)}</h1><p class="who">今天還沒開始收單</p></div></div><section><div class="wrap">${nextForm()}</div></section>`+foot();
  const last=t===g.rounds.at(-1),off=!last||isOff(t),all=O(t),dn=all.filter(o=>o.done).length;
@@ -49,7 +52,7 @@ const newSpots=g=>me.owner&&g.news&&g.news.length?`<section><div class="wrap"><h
 const nextForm=()=>{const b=Math.min(1380,Math.ceil((toMin(nowT())+60)/10)*10),g=G(),d=toMin(g.cut)>toMin(nowT())&&!g.rounds.length;return`<h2>${g.rounds.length?`開第 ${g.rounds.at(-1).n+1} 趟`:'開始收單'}</h2><div class="ctl" style="grid-template-columns:1fr 1fr"><label><span class="lab">截單時間</span><input id="nc" class="fld" type="time" value="${d?g.cut:toT(b)}"></label><label><span class="lab">大約送到</span><input id="na" class="fld" type="time" value="${d?g.arr:toT(b+60)}"></label></div><button class="btn mt" type="button" data-a="next">開始收單</button>`};
 /* 老闆設定 */
 const setView=()=>{const s=set,g=GS.find(x=>x.id===s.g&&x.mode==='pick')||GS.find(x=>x.mode==='pick');s.g=g.id;
- return top()+`<div class="head"><div class="wrap"><h1>老闆設定</h1><p class="who">這一頁只有你的老闆帳號看得到</p></div></div><div class="wrap">
+ return top()+`<div class="head"><div class="wrap"><h1>老闆設定</h1><p class="who">這一頁只有你的老闆帳號看得到</p><button class="btn tea mt" type="button" data-a="closeSet">回到點單</button></div></div><div class="wrap">
  <div class="card"><h2>門市密碼</h2><p class="small">門市用這組密碼打開這一頁。改密碼後，那間店已登入的裝置要重新輸入。</p>${[...new Set(GS.map(x=>x.store))].map((n,i)=>`<label class="lab" for="pw${i}">${esc(n)}：${s.pass[n]?'已設定':'<span class="hot">還沒設定</span>'}</label><div style="display:grid;grid-template-columns:1fr 92px;gap:8px"><input id="pw${i}" class="fld" type="text" autocomplete="off" autocapitalize="off" maxlength="60" placeholder="至少 6 個字"><button class="btn tea" type="button" data-pw="${i}" data-store="${esc(n)}">存</button></div>`).join('')}</div>
  <div class="card"><h2>每天固定的時間</h2><p class="small">每天第一趟照這個時間，從明天開始算。今天的到各群組那頁改。</p>${GS.map(x=>`<p class="lab">${esc(x.name)}</p><div style="display:grid;grid-template-columns:1fr 1fr 76px;gap:8px"><input class="fld" type="time" id="dc-${esc(x.id)}" value="${x.cut}" aria-label="截單"><input class="fld" type="time" id="da-${esc(x.id)}" value="${x.arr}" aria-label="送到"><button class="btn tea" type="button" data-def="${esc(x.id)}">存</button></div><label class="chk"><input type="checkbox" id="dk-${esc(x.id)}" ${x.auto?'checked':''}>每天自動開始收單</label>`).join('')}</div>
  <div class="card"><h2>櫃位名單</h2><div class="chips">${GS.filter(x=>x.mode==='pick').map(x=>`<button class="chip" type="button" data-sg="${esc(x.id)}" aria-pressed="${x===g}">${esc(x.name)}</button>`).join('')}</div><p class="small mt">一行一個${esc(g.spot_label)}，刪掉或直接改字都可以，改完按最下面的存。</p>${g.zones.map((z,i)=>`<label class="lab" for="z${i}">${esc(z.z)}（${z.s.length}）</label><textarea id="z${i}" class="fld" data-zone="${esc(z.z)}" rows="${Math.min(12,z.s.length+1)}">${esc(z.s.join('\n'))}</textarea>`).join('')}<label class="lab" for="znew">多加一個${esc(g.zone_label)}（可不填）</label><input id="znew" class="fld" maxlength="12"><textarea id="znews" class="fld mt" rows="3" aria-label="新的名單"></textarea><button class="btn mt" type="button" data-a="saveSpots">存${esc(g.name)}的名單</button></div>
@@ -73,8 +76,8 @@ const draw=()=>{last=sig();const y=scrollY,x=$('.gs .wrap')?.scrollLeft||0;$('#s
 const take=j=>{setNow(j.now);if(j.menu)setMenu(j.menu);GS=j.groups;if('owner' in j)me={owner:j.owner,store:j.store};if(!GS.some(g=>g.id===gid))gid=GS[0]?.id};
 const fail=j=>{if(j.out){T=null;mem.del(TK);set=null;login(j.m)}else toast(j.m)};
 const act=async(a,b,ok)=>{pend++;const j=await call(a,b);pend--;if(!j.ok){fail(j);if(!j.out&&me)draw();return false}if(!pend){take(j);draw()}if(ok)toast(ok);return j};
-const start=async()=>{if(!T)return login();const j=await call('s_load');if(!j.ok){if(j.out)return fail(j);$('#store').innerHTML=`<section><div class="wrap"><p>${esc(j.m)}</p><button class="btn mt" type="button" data-a="again">再試一次</button></div></section>`;return}take(j);draw()};
-const enter=async(a,b)=>{if(busy)return;busy=true;const j=await api(a,b);busy=false;if(!j.ok){if(j.exp){bad=b.token;return login()}return login(j.m)}lg=false;want=false;T=j.t;mem.set(TK,T);await start();if(a==='o_in'&&me&&pw&&Object.values(pw).includes(false))await A.openSet()};
+const start=async()=>{if(!T)return login();const j=await call('s_load');if(!j.ok){if(j.out)return fail(j);$('#store').innerHTML=`<section><div class="wrap"><p>${esc(j.m)}</p><button class="btn mt" type="button" data-a="again">再試一次</button></div></section>`;return}take(j);if(me.owner&&!pw){const p=await api('s_info');if(p.ok)pw=p.pass}draw()};
+const enter=async(a,b)=>{if(busy)return;busy=true;const j=await api(a,b);busy=false;if(!j.ok){if(j.exp){bad=b.token;return login()}return login(j.m)}lg=false;want=false;T=j.t;mem.set(TK,T);await start();if(a==='o_in'&&me&&pw&&unset().length)await A.openSet()};
 const show=h=>{const d=$('#dl');d.innerHTML=`<div class="dlg">${h}<div style="height:18px"></div></div>`;if(!d.open)d.showModal()},shut=()=>{const d=$('#dl');if(d.open)d.close()};
 const last1=()=>G().rounds.at(-1);
 const A={again:start,close:shut,
@@ -90,7 +93,8 @@ const A={again:start,close:shut,
  seeMsg(){seeMsg=!seeMsg;draw()},
  copyOpen(){copyText(openMsg(G(),last1()),$('#m1'),()=>{seeMsg=true;draw();return $('#m1')})},copyLast(){copyText(lastMsg(G(),last1()),$('#m2'),()=>{seeMsg=true;draw();return $('#m2')})},
  copyMsg(){copyText($('#gm').value,$('#gm'))},copy(){copyText($('#out').value,$('#out'))},
- async openSet(){const j=await call('o_get');if(!j.ok)return fail(j);set={g:set?.g,pass:j.pass,links:j.links,bot:j.bot,phone_all:j.phone_all};take(j);draw();scrollTo(0,0)},
+ async openSet(){const j=await call('o_get');if(!j.ok)return fail(j);set={g:set?.g,pass:j.pass,links:j.links,bot:j.bot,phone_all:j.phone_all};pw=j.pass;take(j);draw();scrollTo(0,0)},
+ closeSet(){set=null;draw();scrollTo(0,0)},
  async saveSpots(){const z=[...document.querySelectorAll('[data-zone]')].map(e=>({z:e.dataset.zone,s:e.value.split('\n').map(x=>x.trim()).filter(Boolean)}));const n=$('#znew').value.trim();if(n)z.push({z:n,s:$('#znews').value.split('\n').map(x=>x.trim()).filter(Boolean)});await act('o_spots',{gid:set.g,zones:z},'名單存好了')},
  async bot(){const j=await call('o_bot');if(!j.ok)return fail(j);set.key=j.key;set.bot=true;draw()}};
 document.addEventListener('click',async ev=>{if(ev.target===$('#dl'))return shut();const b=ev.target.closest('button');if(!b||b.disabled)return;const d=b.dataset;
@@ -102,7 +106,7 @@ document.addEventListener('click',async ev=>{if(ev.target===$('#dl'))return shut
  else if(d.sg){set.g=d.sg;draw()}
  else if(d.add||d.skip){const g=GS.find(x=>x.id===d.gid),n=g.news[+(d.add||d.skip)];act(d.add?'o_spot':'o_skip',{gid:g.id,zone:n.z,name:n.s},d.add?`${n.s} 加進 ${n.z} 的名單了`:'好，這個不加')}
  else if(d.copy)copyText(d.copy);
- else if(d.pw){const v=$('#pw'+d.pw).value;if(v.length<6)return toast('密碼至少 6 個字');const j=await call('o_pw',{store:d.store,pw:v});if(!j.ok)return fail(j);set.pass=j.pass;pw=null;draw();toast(d.store+'密碼設好了')}
+ else if(d.pw){const v=$('#pw'+d.pw).value;if(v.length<6)return toast('密碼至少 6 個字');const j=await call('o_pw',{store:d.store,pw:v});if(!j.ok)return fail(j);set.pass=j.pass;pw=j.pass;draw();toast(d.store+'密碼設好了')}
  else if(d.def)act('s_def',{gid:d.def,cut:$('#dc-'+d.def).value,arr:$('#da-'+d.def).value,auto:$('#dk-'+d.def).checked},'存好了')});
 document.addEventListener('keydown',ev=>{if(ev.key==='Enter'&&ev.target.id==='pw')A.login()});
 document.addEventListener('change',ev=>{const e=ev.target,d=e.dataset,i=e.id;
