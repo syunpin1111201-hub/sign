@@ -5,6 +5,7 @@
  * 班表：老闆在 App 按發布後 5 分鐘內讀最新的發出去；發布過的日子改了，30 分鐘沒再動就由資料庫自動更新（sql/shift_auto.sql）。
  * 檔案抄本：每 10 分鐘看一次資料庫，有變的分頁才重寫。這把金鑰只能讀抄本要的資料。
  * 員工紀錄：有人寫新的才去讀「員工表現追蹤」兩店的工作表現紀錄（每日回報、週報寫員工的部分），送進資料庫給打考核時看。只讀，不改那個檔案。
+ * 店裡的檔案：拜訪紀錄和排程、外送每天幾單、茶葉用量跟平常比。只讀，不改那些檔案。檔案代號放在指令碼屬性，沒設就不跑。
  * 權限（appsscript.json 的 oauthScopes）：試算表、連外部網址、定時觸發、雲端硬碟只能讀。
  */
 
@@ -285,6 +286,7 @@ function cell_(v) {
 
 function copyTick() {
   recTick();
+  shopTick();
   var P = PropertiesService.getScriptProperties(), key = P.getProperty('COPY_KEY'), lock = LockService.getScriptLock();
   if (!key || !lock.tryLock(20000)) return false;
   try {
@@ -363,4 +365,93 @@ function recTick() {
     try { rpc_('record_sync', { p_key: key, p_from: REC_MIN, p_rows: [], p_error: String(err.message || err) }); } catch (e2) {}
     return false;
   }
+}
+
+// ---------- 店裡的檔案：拜訪、外送單數、茶葉用量 ----------
+// 指令碼屬性：VISIT_FROM（從哪天的拜訪開始送，空白＝不送）、SHOP_熱河、SHOP_鳳山中山（外送檔）、STOCK_熱河、STOCK_鳳山中山（庫存表）
+var TEA_INV = [/^和茶/, /307/, /308/, /上品紅茶/, /505/, /金萱紅茶/];   // 順序跟 sql/tea.sql 的 tea_trend_put 一樣
+var TEA_REF = ['2026-09-14', '2026-11-10'];   // 基準量就是這段時間定的
+
+function dayKey_(v) { return Object.prototype.toString.call(v) === '[object Date]' ? Utilities.formatDate(v, 'Asia/Taipei', 'yyyy-MM-dd') : ''; }
+function addKey_(k, n) { return ymdKey_(Date.parse(k) + n * 86400000); }
+
+/** 拜訪紀錄：日期、星期、姓名、地點、方式、單位、樓層、…回報人 10、時間 11、杯數 14、班別 16、確認 17、同行 18、確認人 19 */
+function visitRows_(values, from) {
+  return values.slice(1).map(function (r) {
+    var d = dayKey_(r[0]), x = function (c) { return String(r[c - 1] === undefined || r[c - 1] === null ? '' : r[c - 1]).trim(); };
+    if (!d || d < from) return null;
+    var at = Object.prototype.toString.call(r[10]) === '[object Date]' ? Utilities.formatDate(r[10], 'Asia/Taipei', 'yyyyMMddHHmmss') : x(11);
+    return { k: [d, at, x(3), x(6), x(8)].join('|'), d: d, w: x(3), loc: x(4), u: x(6), f: x(7).replace(/F$/i, ''), c: Math.max(0, Math.round(Number(r[13]) || 0)), sh: x(16), rep: x(10), ok: x(17), m: x(18), by: x(19) };
+  }).filter(Boolean);
+}
+/** 拜訪排程：星期、班別、地點、路線 */
+function visitPlan_(values) {
+  return values.slice(1).map(function (r) {
+    var wd = '日一二三四五六'.indexOf(String(r[0]).replace(/[星期週禮拜]/g, '').trim() || 'x');
+    return wd < 0 || !String(r[2]).trim() ? null : { wd: wd, sh: String(r[1]).trim() || '晚班', loc: String(r[2]).trim(), route: String(r[3] || '').trim() };
+  }).filter(Boolean);
+}
+/** 外送紀錄：日期在第 2 欄、杯數第 12 欄。沒有單的日子也送 0，刪掉的單才會跟著少 */
+function delivDays_(values, from, to) {
+  var D = {};
+  for (var k = from; k <= to; k = addKey_(k, 1)) D[k] = { d: k, n: 0, c: 0 };
+  values.slice(1).forEach(function (r) { var x = D[dayKey_(r[1])]; if (x) { x.n++; x.c += Math.max(0, Math.round(Number(r[11]) || 0)); } });
+  return Object.keys(D).map(function (k) { return D[k]; });
+}
+/** 早班庫存表一個月的茶葉出庫：{ 'yyyy-MM-dd': [六種茶] } */
+function stockTea_(values, ym) {
+  var out = {}, lab = values[2] || [], g = [];
+  for (var c = 2; c < lab.length; c++) if (String(lab[c]).trim() === '出庫') g.push(c);
+  values.slice(3).forEach(function (r) {
+    var name = String(r[0] || '').trim();
+    if (!name || /簽名|空白/.test(name) || /杯|濾心|口罩|垃圾|愛惠普|吸管|袋|貼紙/.test(name)) return;
+    TEA_INV.forEach(function (re, i) {
+      if (!re.test(name)) return;
+      g.forEach(function (c, n) { var x = r[c]; if (typeof x !== 'number' || !(x > 0)) return; var k = ym + '-' + ('0' + (n + 1)).slice(-2); (out[k] = out[k] || [0, 0, 0, 0, 0, 0])[i] += x; });
+    });
+  });
+  return out;
+}
+/** 最近 28 天每天平均 ÷ 基準那段的平均，每種茶分開，限制在 ±30% */
+function teaTrend_(days, today) {
+  var avg = function (a, b) {
+    var t = [0, 0, 0, 0, 0, 0], n = 0;
+    Object.keys(days).forEach(function (k) { if (k >= a && k <= b) { n++; days[k].forEach(function (x, i) { t[i] += x; }); } });
+    return t.map(function (x) { return n ? x / n : 0; });
+  };
+  var A = avg(TEA_REF[0], TEA_REF[1]), B = avg(addKey_(today, -28), addKey_(today, -1));
+  return A.map(function (a, i) { return a && B[i] ? Math.max(0.7, Math.min(1.3, B[i] / a)) : 1; });
+}
+
+/** 拜訪、外送：檔案有動才讀，最多 6 小時讀一次。茶葉用量：一天一次 */
+function shopTick(force) {
+  var P = PropertiesService.getScriptProperties(), key = P.getProperty('REC_KEY'), from = P.getProperty('VISIT_FROM');
+  if (!key) return false;
+  var today = Utilities.formatDate(new Date(), 'Asia/Taipei', 'yyyy-MM-dd');
+  Object.keys(SCHEDULE_SHEETS).forEach(function (store) {
+    try {
+      var id = P.getProperty('SHOP_' + store), k = 'SHOPAT_' + store, old = (P.getProperty(k) || '0|0').split('|');
+      var at = id && from ? String(DriveApp.getFileById(id).getLastUpdated().getTime()) : '';
+      if (at && (force === true || old[0] !== at && Date.now() - Number(old[1]) > 1500000 || Date.now() - Number(old[1]) > 21600000)) {
+        var ss = SpreadsheetApp.openById(id), all = function (n) { var sh = ss.getSheetByName(n); if (!sh) throw new Error('找不到分頁 ' + n); return sh.getDataRange().getValues(); };
+        var f0 = [from, addKey_(today, -62)].sort()[1];   // 兩個月前的不再重讀
+        rpc_('visit_put', { p_key: key, p_store: store, p_from: f0, p_rows: visitRows_(all('拜訪紀錄'), f0), p_plan: visitPlan_(all('拜訪排程')) });
+        rpc_('deliv_put', { p_key: key, p_store: store, p_rows: delivDays_(all('外送紀錄'), addKey_(today, -35), today) });
+        P.setProperty(k, at + '|' + Date.now());
+      }
+      var sid = P.getProperty('STOCK_' + store);
+      if (sid && (force === true || P.getProperty('TEAAT_' + store) !== today)) {
+        var book = SpreadsheetApp.openById(sid), days = {}, yms = {};
+        [TEA_REF, [addKey_(today, -28), addKey_(today, -1)]].forEach(function (r) { for (var d = r[0]; d <= r[1]; d = addKey_(d, 1)) yms[d.slice(0, 7)] = 1; });
+        Object.keys(yms).forEach(function (ym) {
+          var t = ym.slice(2, 4) + ym.slice(5), sh = book.getSheetByName(t + '早班') || book.getSheetByName(t + '月早班');
+          var S = sh ? stockTea_(sh.getDataRange().getValues(), ym) : {};
+          Object.keys(S).forEach(function (d) { days[d] = S[d]; });
+        });
+        rpc_('tea_trend_put', { p_key: key, p_store: store, p_f: teaTrend_(days, today) });
+        P.setProperty('TEAAT_' + store, today);
+      }
+    } catch (err) { Logger.log(store + ' ' + (err.message || err)); }   // 下一次再試，資料庫留著上一次的
+  });
+  return true;
 }
