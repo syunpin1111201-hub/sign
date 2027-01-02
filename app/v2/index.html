@@ -433,6 +433,9 @@ function loadPersonDetail(empId, name) {
       const open = d.loans.filter(l => l.status === '進行中' && l.disbursed);
       const owed = open.reduce((s, l) => s + l.balance, 0);
       const dueNow = d.schedule.filter(s => s.status === '待扣' && s.due <= period).reduce((s, x) => s + x.amount, 0);
+      const nextOf = {};
+      d.schedule.filter(s => s.status === '待扣').sort((a, b) => String(a.due).localeCompare(String(b.due)))
+        .forEach(s => { if (!nextOf[s.loan_id]) nextOf[s.loan_id] = s.due; });
       const loanCard = l => {
         const paid = Math.max(0, l.amount - l.balance);
         const pct = l.amount ? Math.min(100, Math.round(paid * 100 / l.amount)) : 0;
@@ -440,7 +443,7 @@ function loadPersonDetail(empId, name) {
         return `<div class="lcard"><div class="lsum"><span><b>${esc(l.kind)}借支</b>${st}</span><span class="lamt">剩 ${f(l.balance)} 元</span></div>`
           + `<div class="lmut">借 ${f(l.amount)} 元 · 已還 ${f(paid)} 元 · ${l.kind === '分期' ? '每月扣 ' + f(l.monthly) + ' 元' : '發薪時依安排扣款'}</div>`
           + `<div style="height:8px;background:#EEF3F9;border-radius:6px;margin:8px 0;overflow:hidden"><div style="height:100%;width:${pct}%;background:#FAC775"></div></div>`
-          + `<div class="lmut">借出日 ${esc(l.created)}${l.note ? ' · ' + esc(l.note) : ''}</div></div>`;
+          + `<div class="lmut">${l.status === '已還清' ? '' : (nextOf[l.id] ? '<b>下次扣款 ' + esc(nextOf[l.id]) + '</b> · ' : '<b>尚未排定扣款月</b> · ')}借出日 ${esc(l.created)}${l.note ? ' · ' + esc(l.note) : ''}</div></div>`;
       };
       const schedRow = s => {
         const tag = s.status === '已扣' ? '<span class="ltag">已扣</span>'
