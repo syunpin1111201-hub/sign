@@ -1,9 +1,10 @@
 /**
- * 我喜歡上班：班表發布＋檔案抄本（Apps Script 網頁應用程式）
+ * 我喜歡上班：班表發布＋檔案抄本＋員工紀錄（Apps Script 網頁應用程式）
  * 貼上這一整份取代「班表發布」專案裡的程式，執行一次 setup（按授權），再用「管理部署 → 編輯 → 新版本」部署，網址不會變。
  * 綁定方式：獨立專案即可，部署為「網頁應用程式」，執行身分選「我」，存取權選「任何人」。
  * App 會把老闆的登入 token 一起送過來，資料庫會檢查權限，程式裡不放任何金鑰。
  * 檔案抄本：每 10 分鐘看一次資料庫，有變的分頁才重寫。專用金鑰由這裡自己產生，只放在這個專案的指令碼屬性，只能讀抄本要的資料。
+ * 員工紀錄：同一個時間去讀「員工表現追蹤」兩店的工作表現紀錄（每日回報、週報寫員工的部分），送進資料庫給打考核時看。只讀，不改那個檔案。
  * 2027-01-02 版：沒寫名字、只寫一個字的支援班也會發布。改完要在 Apps Script 重新部署才會生效。
  */
 
@@ -227,6 +228,7 @@ function setup() {
   copyFile_();
   copyTrigger_();
   SpreadsheetApp.openById(SCHEDULE_SHEETS['熱河']).getName();
+  recFile_();
   Logger.log('設定好了，可以部署新版本');
 }
 
@@ -255,6 +257,11 @@ function copyNow_(token) {
     rpc_('export_key_set', { p_token: token, p_hash: sha_(key) });
     P.setProperty('COPY_KEY', key);
   }
+  if (!P.getProperty('REC_KEY')) {
+    var k2 = Utilities.getUuid() + Utilities.getUuid();
+    rpc_('record_key_set', { p_token: token, p_hash: sha_(k2) });
+    P.setProperty('REC_KEY', k2);
+  }
   copyTrigger_();
   return { ok: copyTick() };
 }
@@ -276,6 +283,7 @@ function cell_(v) {
 }
 
 function copyTick() {
+  recTick();
   var P = PropertiesService.getScriptProperties(), key = P.getProperty('COPY_KEY'), lock = LockService.getScriptLock();
   if (!key || !lock.tryLock(20000)) return false;
   try {
@@ -301,4 +309,54 @@ function copyTick() {
     try { rpc_('export_mark', { p_key: key, p_url: null, p_error: String(err.message || err) }); } catch (e2) {}
     return false;
   } finally { lock.releaseLock(); }
+}
+
+// ---------- 員工紀錄 ----------
+// 檔案代號放在指令碼屬性 REC_FILE，不寫在公開的程式庫裡。沒設就不跑
+function recFile_() {
+  var id = PropertiesService.getScriptProperties().getProperty('REC_FILE');
+  return id ? SpreadsheetApp.openById(id) : null;
+}
+var REC_TABS = ['熱河工作表現紀錄', '鳳山工作表現紀錄'];
+var REC_MIN = '2026-12-21';
+
+/** 從上一期的第一天開始（最早 2026/12/21）。t 是毫秒 */
+function recFrom_(t) {
+  var d = new Date(t + 8 * 3600000), y = d.getUTCFullYear(), m = d.getUTCMonth() - (d.getUTCDate() > 20 ? 1 : 2);
+  var k = ymdKey_(Date.UTC(y, m, 21));
+  return k < REC_MIN ? REC_MIN : k;
+}
+
+/** 欄位：日期、門市、姓名、崗位、項目、狀況、內容、回報人。沒寫日期的，排在範圍後面才算 */
+function recRows_(values, from) {
+  var out = [], on = false;
+  values.slice(1).forEach(function (r) {
+    var m = /^(\d{4})\/(\d{1,2})\/(\d{1,2})$/.exec(String(r[0]).trim());
+    var k = m ? m[1] + '-' + ('0' + m[2]).slice(-2) + '-' + ('0' + m[3]).slice(-2) : '';
+    if (k && k >= from) on = true;
+    if (k ? k < from : !on) return;
+    if (!String(r[2]).trim() || !String(r[6]).trim()) return;
+    out.push([r[0], r[1], r[2], r[4], r[5], r[6], r[7]].map(function (x) { return String(x).trim(); }));
+  });
+  return out;
+}
+
+function recTick() {
+  var P = PropertiesService.getScriptProperties(), key = P.getProperty('REC_KEY');
+  if (!key) return false;
+  try {
+    var ss = recFile_();
+    if (!ss) return false;
+    var from = recFrom_(Date.now()), rows = [];
+    REC_TABS.forEach(function (n) {
+      var sh = ss.getSheetByName(n);
+      if (!sh) throw new Error('找不到分頁 ' + n);
+      rows = rows.concat(recRows_(sh.getRange(1, 1, sh.getLastRow(), 8).getDisplayValues(), from));
+    });
+    rpc_('record_sync', { p_key: key, p_from: from, p_rows: rows, p_error: null });
+    return true;
+  } catch (err) {
+    try { rpc_('record_sync', { p_key: key, p_from: REC_MIN, p_rows: [], p_error: String(err.message || err) }); } catch (e2) {}
+    return false;
+  }
 }

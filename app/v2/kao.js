@@ -14,16 +14,25 @@ const kFin = x => x.b ?? x.a, kChg = (a, b, f2 = x => x) => a == null || a === b
 const kSum = L => { const v = L.map(x => x[1]).filter(x => x != null); return { n: v.length, total: v.length === 11 ? Math.round(v.reduce((a, b) => a + b, 0) / 11 * 10) / 10 : null, auto: Math.round(L.reduce((t, [cap, s]) => t + cap * (s || 0) / 100, 0)) }; };
 const kGuide = g => { const k = Object.keys(g || {}).filter(x => g[x]).sort((a, b) => b - a); return k.length ? `<details class="gd2"><summary>給分標準</summary>${k.map(x => `<p><b>${x}</b>${esc(g[x])}</p>`).join('')}</details>` : ''; };
 const kNote = (k, v, p, l) => `<textarea class="nt" data-in="${k}" rows="${Math.min(6, Math.max(1, String(v || '').split('\n').reduce((t, x) => t + Math.max(1, Math.ceil(x.length / 18)), 0)))}" maxlength="1000" placeholder="${p}" aria-label="${esc(l)}紀錄">${esc(v || '')}</textarea>`;
-const kRecs = (R, i) => (R || []).filter(r => r.i === i).map(r => `<small>${md(r.d)}　${r.g === false ? '待改善：' : r.g ? '優良：' : ''}${esc(r.t)}</small>`).join('');
+// 打分時看的紀錄：同一個人、同一項、同樣是優良或待改善，意思差不多的合成一條，點開看原始的。只當參考，不扣分
+const kBi = t => { const c = String(t).replace(/[^\u4e00-\u9fffA-Za-z0-9]/g, ''), o = new Set(); for (let i = 0; i < c.length - 1; i++) o.add(c.slice(i, i + 2)); return o; };
+const kAlike = (a, b) => { const x = kBi(a), y = kBi(b); let n = 0; x.forEach(k => { if (y.has(k)) n++; }); return x.size + y.size > 0 && 2 * n / (x.size + y.size) >= .5; };
+const kWhen = L => { const o = {}; L.forEach(r => { const k = md(r.d) + (r.src === '週報' ? ' 週報' : ''); o[k] = (o[k] || 0) + 1; }); return Object.keys(o).map(k => k + (o[k] > 1 ? '×' + o[k] : '')).join('、'); };
+const kRecs = (R, i) => {
+  const G = []; (R || []).filter(r => r.i === i).forEach(r => { const z = G.find(g => g.g === r.g && (g.x && r.x ? g.x === r.x : g.L.some(q => kAlike(q.t, r.t)))); if (z) { z.L.push(r); z.x = z.x || r.x; } else G.push({ g: r.g, x: r.x, L: [r] }); });
+  const by = r => [r.src, r.by].filter(Boolean).join('・');
+  return G.length ? `<div class="rcs">${G.sort((a, b) => (a.g === false ? 0 : 1) - (b.g === false ? 0 : 1)).map(z => { const n = z.L.length, t = n > 1 && z.x || z.L.reduce((a, r) => r.t.length > a.length ? r.t : a, ''); return `<div class="rc${z.g === false ? ' b' : ''}"><i>${z.g === false ? '待改善' : z.g ? '優良' : '紀錄'}</i><span>${esc(t)}${n > 1 ? `　<b>${n} 次</b>` : ''}<em>${n > 1 ? kWhen(z.L) : md(z.L[0].d) + '　' + esc(by(z.L[0]))}</em>${n > 1 ? `<details><summary>看原始的 ${n} 筆</summary>${z.L.map(r => `<p>${md(r.d)}　${esc(by(r))}<br>${esc(r.t)}</p>`).join('')}</details>` : ''}</span></div>`; }).join('')}</div>` : '';
+};
+const kRecAt = v => v.rec_at ? `<p class="fine">每日回報和週報更新到 ${when(v.rec_at)}。紀錄只當參考，不會自動扣分。</p>` : '';
 const kLoad = m => '<div class="body"><div class="box"><p class="fine" style="margin:0">' + m + '</p></div></div>';
 const kBad = r => `${r.soon ? '還沒接' : r.no ? '登入過期了，請重新登入' : '沒讀到'}，等一下再打開看看。`;
 
 // 一張考核表（看的）
-const kSheet = r => {
+const kSheet = (r, recs) => {
   const t0 = kSum(r.items.map(x => [x.cap, x.a ?? x.b])).total;
   return `<div class="box"><div class="sum"><div class="pt">${r.total ?? '—'}</div><div><b>${esc(r.name)}</b><small>${r.store}・${r.category}${r.kind === '儲備' ? '・儲備' : ''}</small>${t0 != null && r.changed && t0 !== +r.total ? `<small>原本 <s>${t0}</s> 分</small>` : ''}<small>考核獎金 <span class="amt">${kChg(r.pay === r.auto ? null : r.auto, r.pay, f)}</span> 元${r.pay_note ? '（' + esc(r.pay_note) + '）' : ''}</small></div></div></div>
- <div class="box its">${r.items.map(x => `<div class="it"><b>${esc(x.name)}</b><span class="v">${kChg(x.a, kFin(x))}</span><span class="bar"><i style="width:${kFin(x) || 0}%"></i></span>${x.an ? `<small>${esc(x.an)}</small>` : ''}${x.bn ? `<small>可樂：${esc(x.bn)}</small>` : ''}</div>`).join('')}</div>
- ${r.lead_word ? `<div class="sec"><h2>${esc(r.lead || '幹部')}的話</h2></div><div class="box wd">${esc(r.lead_word)}</div>` : ''}`;
+ <div class="box its">${r.items.map(x => `<div class="it"><b>${esc(x.name)}</b><span class="v">${kChg(x.a, kFin(x))}</span><span class="bar"><i style="width:${kFin(x) || 0}%"></i></span>${x.an ? `<small>${esc(x.an)}</small>` : ''}${x.bn ? `<small>可樂：${esc(x.bn)}</small>` : ''}${recs ? kRecs(recs, x.i) : ''}</div>`).join('')}</div>
+ ${recs ? kRecAt(r) : ''}${r.lead_word ? `<div class="sec"><h2>${esc(r.lead || '幹部')}的話</h2></div><div class="box wd">${esc(r.lead_word)}</div>` : ''}`;
 };
 const kOldSg = r => r.signed_at ? `<div class="okd" style="margin-top:0">${ic('check')}<span>已簽名 ${when(r.signed_at).slice(0, 10)}</span></div><p class="fine">簽名圖在舊檔案。</p>` : '<p class="fine" style="margin:0">舊檔案裡這張沒有簽名。</p>';
 const kSigned = (r, S) => r.from_old ? kOldSg(r) : `<div class="okd">${ic('check').replace('class="ic"', 'class="ic" style="font-size:30px"')}<span>已簽名 ${when(r.signed_at)}</span></div>${S.img && S.img[r.id] ? `<img class="sgi" src="${esc(S.img[r.id])}" alt="簽名">` : ''}<div class="cs"><button data-k="img|${r.id}">${S.img && S.img[r.id] ? '收起簽名' : '看簽名'}</button></div>`;
@@ -47,8 +56,8 @@ function pageKao() {
   const R = N && N.v ? N.v.people.filter(x => x.kind === '儲備') : [], A = N && N.v ? N.v.people.filter(x => x.kind === '員工') : [];
   const rw = (x, p) => { const [t, red] = KST(x), s = x.sum; return `<button class="row" data-k="one|${esc(x.id)}|${p}"><span class="dot" style="--c:${x.store === '熱河' ? C.tea : C.blue};font-size:18px;font-weight:900">${esc(x.name.slice(-1))}</span><span><b>${esc(x.name)}${s && s.total != null ? `　${s.total} 分` : ''}</b><small>${x.store}・${x.category}${x.kind === '儲備' ? '・儲備' : ''}</small></span><span class="pill${red ? ' red' : ''}">${t}</span></button>`; };
   return H + `<div class="sec"><h2>${K.m === kTalk() ? '員工面談' : kMon(K.m) + '考核'}</h2><span>${K.m === kTalk() ? `${+addMonths(K.m, 1).slice(5)}/5 前談完・` : ''}已簽 ${ok}／${P.length} 位</span></div>
- ${old0 ? `<p class="fine" style="margin:0 0 10px">${live ? '這一期新版裡還沒有分數，正式的先看舊版。' : '這個月的考核在舊版，還沒搬過來。'}</p>` : ''}${old0 && !live ? '' : `<div class="list">${P.map(x => rw(x, K.m)).join('') || '<p class="ld">沒有名單</p>'}</div>`}
- ${live ? `<div class="sec"><h2>我要打的</h2><span>${kMon(now)}期，${+now.slice(5)}/18 開始</span></div><div class="list">${R.map(x => rw(x, now)).join('')}<a class="row" href="${OLD}"><span class="dot" style="--c:${C.blue}">${ic('star')}</span><span><b>幹部考核</b><small>新版的打分畫面還沒做，先用舊版</small></span><span class="pill">舊版</span></a></div>
+ ${old0 ? `<p class="fine" style="margin:0 0 10px">${live ? '這一期新版裡還沒有分數，正式的先看舊版。' : '這個月的考核在舊版，還沒搬過來。'}</p>` : ''}${live && N && N.v && (N.v.miss || []).length ? `<div class="box" style="margin-bottom:12px"><b>${N.v.miss.length} 筆紀錄沒有放進來</b>${N.v.miss.map(x => `<p class="fine">${esc([x.d || '沒寫日期', x.s, x.n, x.by && x.by + '寫的'].filter(Boolean).join('・'))}（${esc(x.why)}）</p>`).join('')}<p class="fine">要去原本的檔案補好日期或名字，這裡才會出現。</p></div>` : ''}${old0 && !live ? '' : `<div class="list">${P.map(x => rw(x, K.m)).join('') || '<p class="ld">沒有名單</p>'}</div>`}
+ ${live ? `<div class="sec"><h2>我要打的</h2><span>${kMon(now)}期，${+now.slice(5)}/18 開始</span></div><div class="list">${R.map(x => rw(x, now)).join('')}<button class="row" data-go="kaolead"><span class="dot" style="--c:${C.blue}">${ic('star')}</span><span><b>幹部考核</b><small>${kMon(now < L0 ? L0 : now)}期，打完談完他們才看得到</small></span><span class="go">${ic('go')}</span></button></div>
  <div class="sec"><h2>幹部打到哪</h2><span>${kMon(now)}期，${+now.slice(5)}/23 前</span></div><div class="prog">${STORES.map(s => { const a = A.filter(x => x.store === s), k = a.filter(x => x.sent || x.asked).length; return `<span style="display:block"><span>${s}<em style="font-style:normal">${k}／${a.length} 位</em></span><span class="bar"><i style="width:${a.length ? Math.round(k / a.length * 100) : 0}%"></i></span></span>`; }).join('')}</div>` : ''}</div>`;
 }
 const CASH = ['杯數獎金', '紅榜獎金', '拜訪獎金', '國定假日獎金', '職務加給', '其他獎金'];
@@ -59,11 +68,11 @@ function kOne() {
   if (d) {
     const q = kSum(r.items.map(x => [x.cap, d.s[x.i]]));
     return T + `<div class="body"><div class="box"><div class="sum"><div class="pt">${q.total ?? q.n + '/11'}</div><div><b>${esc(r.name)}</b><small>${r.store}・${r.category}</small><small>照分數是 <span class="amt">${f(q.auto)}</span> 元</small></div></div></div>
-  <div class="box its">${r.items.map(x => { const v = d.s[x.i], g = r.defs.find(z => z.i === x.i); return `<div class="it"><b>${esc(x.name)}</b><div class="pm"><button data-k="pm|${x.i}|-1" aria-label="${esc(x.name)}減分">−</button><span class="v">${kChg(x.a, v)}</span><button data-k="pm|${x.i}|1" aria-label="${esc(x.name)}加分">＋</button></div>${x.an ? `<small>${esc(x.an)}</small>` : ''}${kRecs(r.records, x.i)}${kNote('k_n' + x.i, d.n[x.i], '要補一句就寫這裡', x.name)}${kGuide(g && g.guide)}</div>`; }).join('')}</div>
+  <div class="box its">${r.items.map(x => { const v = d.s[x.i], g = r.defs.find(z => z.i === x.i); return `<div class="it"><b>${esc(x.name)}</b><div class="pm"><button data-k="pm|${x.i}|-1" aria-label="${esc(x.name)}減分">−</button><span class="v">${kChg(x.a, v)}</span><button data-k="pm|${x.i}|1" aria-label="${esc(x.name)}加分">＋</button></div>${x.an ? `<small>${esc(x.an)}</small>` : ''}${kRecs(r.records, x.i)}${kNote('k_n' + x.i, d.n[x.i], '要補一句就寫這裡', x.name)}${kGuide(g && g.guide)}</div>`; }).join('')}</div>${kRecAt(r)}
   <div class="box">${inp('k_pay', '實發考核獎金', d.pay, `inputmode="numeric" placeholder="不填就照分數：${f(q.auto)}"`)}${inp('k_pn', '跟分數不一樣的原因', d.pn, 'maxlength="200" placeholder="例：依出勤比例發放"', 1)}<label class="fl">寫給他的話<textarea data-in="k_word" maxlength="1000">${esc(d.word)}</textarea></label><div class="err" id="kErr"></div>${r.signed_at ? '<p class="fine">他已經簽過名，有改的話要重新簽。</p>' : ''}<button class="cta" data-k="save"${busy ? ' disabled' : ''}>${busy ? '存檔中…' : '儲存'}</button><button class="cta g" data-k="noedit">不改了</button></div></div>`;
   }
   const low = r.items.some(x => x.i >= 7 && x.i <= 9 && kFin(x) != null && kFin(x) <= 20), full = r.total != null, other = kRecs(r.records, null);
-  return T + `<div class="body">${kSheet(r)}${other ? `<div class="sec"><h2>其他紀錄</h2></div><div class="box its"><div class="it">${other}</div></div>` : ''}
+  return T + `<div class="body">${kSheet(r, r.records)}${other ? `<div class="sec"><h2>其他紀錄</h2></div><div class="box its"><div class="it">${other}</div></div>` : ''}
  ${r.from_old ? '<p class="fine">從舊檔案搬過來的，只能看。</p>' : r.cash_at ? '<p class="fine">獎金已經簽收，整張鎖住不能改。</p>' : `<button class="cta g" data-k="edit">${r.n ? '改分數、實發、寫給他的話' : '打分數'}</button>`}
  <div class="sec"><h2>寫給他的話</h2></div><div class="box wd">${r.word ? esc(r.word) : '<span class="fine">還沒寫。</span>'}</div>
  <div class="sec"><h2>考核簽名</h2><span>${r.signed_at ? '已簽名' : r.from_old ? '' : r.asked_at ? '等他簽名' : '還沒談'}</span></div><div class="box">${r.signed_at || r.from_old ? kSigned(r, K) : r.asked_at ? `<p style="margin:0">已經在他的 App 裡等他簽。他沒帶手機的話，也可以直接在這裡簽。</p><button class="cta" data-k="here">在這支手機簽</button>` : full ? `<p style="margin:0">談完按一下，他自己的 App 就看得到分數，也可以簽名。按之前他什麼都看不到。</p><button class="cta" data-k="ask"${busy ? ' disabled' : ''}>談完了，請他簽名</button>` : `<p class="fine" style="margin:0">十一項都有分數才能請他簽名，現在有 ${r.n} 項。${r.kind === '員工' && !r.submitted_at ? '幹部還沒送出。' : ''}</p>`}</div>
@@ -86,7 +95,7 @@ function pageLead() {
   const s = x.s || {}, n = x.n || {}, c = Object.keys(s).length;
   return H(`，已送 ${P.filter(y => y.sent).length}／${P.length} 位`) + `<div class="body">${ms}<div class="jump">${P.map(y => `<button data-k="lp|${esc(y.id)}" class="${y.sent ? 'ok' : ''}" aria-pressed="${y.id === x.id}">${esc(y.name)}</button>`).join('')}</div>
  <div class="box"><div class="sum"><div class="pt" style="font-size:36px">${c}/10</div><div><b>${esc(x.name)}</b><small>${x.sent ? '已送給可樂' : c === 10 ? '都打好了，可以送出' : '點了就會存，打到一半離開也會留著'}</small></div></div></div>
- <div class="box its">${r.v.defs.map(d => `<div class="it"><b>${esc(d.name)}</b><span class="v">${s[d.i] ?? ''}</span>${kRecs(r.v.records.filter(z => z.e === x.id), d.i)}<div class="seg">${d.opts.map(v => `<button data-k="sc|${d.i}|${v}" aria-pressed="${s[d.i] === v}"${x.sent ? ' disabled' : ''}>${v}</button>`).join('')}</div>${x.sent ? (n[d.i] ? `<small>${esc(n[d.i])}</small>` : '') : kNote('k_l' + d.i, n[d.i], '發生什麼事，寫日期和事情', d.name)}${kGuide(d.guide)}</div>`).join('')}</div>
+ <div class="box its">${r.v.defs.map(d => `<div class="it"><b>${esc(d.name)}</b><span class="v">${s[d.i] ?? ''}</span>${kRecs(r.v.records.filter(z => z.e === x.id), d.i)}<div class="seg">${d.opts.map(v => `<button data-k="sc|${d.i}|${v}" aria-pressed="${s[d.i] === v}"${x.sent ? ' disabled' : ''}>${v}</button>`).join('')}</div>${x.sent ? (n[d.i] ? `<small>${esc(n[d.i])}</small>` : '') : kNote('k_l' + d.i, n[d.i], '發生什麼事，寫日期和事情', d.name)}${kGuide(d.guide)}</div>`).join('')}</div>${kRecAt(r.v)}
  ${x.sent ? (x.word ? `<div class="sec"><h2>整體的話</h2></div><div class="box wd">${esc(x.word)}</div>` : '') : `<div class="box"><label class="fl">整體的話 <em>可以不填</em><textarea data-in="k_lw" maxlength="1000">${esc(x.word || '')}</textarea></label></div>`}
  <p class="fine">出勤由可樂打。儲備的考核也是可樂打，這裡不會出現。</p><div class="err" id="kErr"></div><button class="cta" data-k="send"${c < 10 || x.sent || busy ? ' disabled' : ''}>${x.sent ? '已送出' : busy ? '送出中…' : '送出給可樂'}</button>${mine}</div>`;
 }
@@ -95,13 +104,16 @@ const PREV = () => { if (isOwner() && VIEW !== '老闆') { toast('這是看排�
 const leadSet = (x, i) => rpc('review_lead_set', { p_token: ME.token, p_period: KL.p, p_employee: x.id, p_item: i, p_score: (x.s || {})[i] ?? null, p_note: (x.n || {})[i] || null });
 
 // 本人：談完才會出現
-const loadKM = () => call('review_my').then(r => { KM = { ...r, img: {}, p: KM && KM.p || '' }; if (PAGE === 'kaomy' && !SIGN) draw(1); });
+const loadKM = () => Promise.all([call('review_my'), ME.role === '幹部' ? call('lead_rev_my') : { v: [] }]).then(([r, l]) => { LM = { v: l.v || [], img: {} }; KM = { ...(r.v && !l.v && !l.soon ? l : r), img: {}, p: KM && KM.p || '' }; if (PAGE === 'kaomy' && !SIGN) draw(1); });
 function pageKaoMy() {
   const H = (x) => asView() + head('我的考核', `${x ? x + '，' : ''}只有你和可樂看得到`);
   if (!KM) return H() + kLoad('載入中…'); if (!KM.v) return H() + kLoad(kBad(KM));
-  const L = KM.v; if (!L.length) return H() + kLoad('可樂跟你談完之後，分數會出現在這裡。以前的先看舊版。');
-  const r = L.find(x => x.period === KM.p) || L[0];
-  return H(`${kMon(r.period)}・${kPd(r.period)}`) + `<div class="body"><div class="jump">${L.map(x => `<button data-k="my|${x.period}" aria-pressed="${x === r}">${kMon(x.period)}</button>`).join('')}</div>${kSheet(r)}
+  const L = [...LM.v.map(x => ({ key: 'l' + x.period, l: 1, x })), ...KM.v.map(x => ({ key: x.period, x }))].sort((a, b) => a.x.period < b.x.period ? 1 : a.x.period > b.x.period ? -1 : 0);
+  if (!L.length) return H() + kLoad('可樂跟你談完之後，分數會出現在這裡。以前的先看舊版。');
+  const q = L.find(y => y.key === KM.p) || L.find(y => !y.x.signed_at && !y.x.from_old) || L[0], r = q.x, both = LM.v.length && KM.v.length;
+  const top = H(`${kMon(r.period)}・${kPd(r.period)}`) + `<div class="body"><div class="jump">${L.map(y => `<button data-k="my|${y.key}" aria-pressed="${y === q}">${kMon(y.x.period)}${both ? y.l ? ' 幹部' : ' 一般' : ''}</button>`).join('')}</div>`;
+  if (q.l) return top + `${lSee(r)}<div class="sec"><h2>考核簽名</h2><span>${r.signed_at ? '已簽名' : '還沒簽'}</span></div><div class="box">${r.signed_at ? lSigned(r, LM) : `<p style="margin:0">看過沒問題再簽。有問題先不要簽，跟可樂說。</p><button class="cta" data-l="sign|${r.id}">簽名</button>`}</div></div>`;
+  return top + `${kSheet(r)}
  ${r.word ? `<div class="sec"><h2>可樂寫給你的話</h2></div><div class="box wd">${esc(r.word)}</div>` : ''}<div class="sec"><h2>考核簽名</h2><span>${r.signed_at ? '已簽名' : '還沒簽'}</span></div><div class="box">${r.signed_at ? kSigned(r, KM) : '<p style="margin:0">看過沒問題再簽。有問題先不要簽，跟可樂說。</p><button class="cta" data-k="sign">簽名</button>'}</div></div>`;
 }
 function kaoKeep(k, v) {
@@ -151,7 +163,7 @@ function kaoClick(c, b) {
     return;
   }
   if (a === 'my') { KM.p = x; draw(1); return; }
-  if (a === 'sign') { const r = KM.v.find(z => z.period === KM.p) || KM.v[0]; return kSign(r, img => rpc('review_sign', { p_token: ME.token, p_id: r.id, p_ver: r.ver, p_image: img }).catch(e => { if (e.code === 'changed') loadKM(); throw e; }), () => { D.at = 0; loadKM(); }); }
+  if (a === 'sign') { const r = KM.v.find(z => z.period === KM.p) || KM.v.find(z => !z.signed_at && !z.from_old) || KM.v[0]; return kSign(r, img => rpc('review_sign', { p_token: ME.token, p_id: r.id, p_ver: r.ver, p_image: img }).catch(e => { if (e.code === 'changed') loadKM(); throw e; }), () => { D.at = 0; loadKM(); }); }
 }
 
 // ---------- 公告 ----------

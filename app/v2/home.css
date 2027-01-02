@@ -357,3 +357,26 @@ a.cta{text-decoration:none;line-height:50px;padding:0}
 .fl textarea.sm{min-height:84px}
 a.row{text-decoration:none;color:inherit}
 #pg-mod #panel>.panel>.sec{font-size:22px;font-weight:900;color:var(--ink)}#pg-mod #panel>.panel>.sec .btn{font-weight:400}
+/* 幹部考核 */
+.ltw{display:grid;grid-template-columns:1fr 1fr;gap:4px;background:var(--deep);border-radius:16px;padding:4px;margin-top:14px}
+.ltw button{min-height:44px;border-radius:12px;color:#CFE2F6;text-align:center;font-weight:700}.ltw button[aria-pressed=true]{background:var(--yel);color:var(--brown)}
+.lpt{display:grid;gap:10px;margin-top:16px}.lpt span{display:flex;justify-content:space-between;font-size:15px;font-weight:700}.lpt em{font-style:normal;font-variant-numeric:tabular-nums}
+.lpt .bar{background:#F3E7D3;margin-top:3px}.lpt .bar i{background:var(--blue)}
+.it .v.low{color:var(--red)}
+.seg button.w[aria-pressed=true]{background:var(--tea);border-color:var(--tea)}.seg button.b[aria-pressed=true]{background:var(--red);border-color:var(--red)}
+.lev{display:grid;justify-items:end}.lev .ckb2{padding:0 4px}
+.lgt{font-size:14px;font-weight:700;border-radius:99px;min-height:36px;padding:0 12px;background:var(--sky);color:var(--deep);white-space:nowrap}.lgt.r{background:#FBE3DD;color:#8E2A18}
+.ladd{display:grid;gap:8px;padding:13px 0}.ladd input{width:100%;min-height:48px;font:inherit;font-size:16px;color:inherit;background:var(--cream);border:1.5px solid var(--line);border-radius:14px;padding:9px 12px}
+.lft{position:sticky;bottom:calc(65px + env(safe-area-inset-bottom));z-index:4;background:#fff;border-top:1.5px solid var(--line);margin:24px -16px -20px;padding:10px 16px;display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:12px;align-items:center}
+.lft b{font-size:30px;font-weight:900;color:var(--blue);line-height:1;font-variant-numeric:tabular-nums}.lft span{font-size:14px;line-height:1.35}.lft .cta{margin:0;width:auto;padding:0 18px;min-height:48px}
+.lnx{display:block;font-size:14px;color:var(--mute);margin-top:8px}
+/* 月報表 */
+.nd{color:var(--mute);font-weight:400}.dm{margin-bottom:12px}.dm .cta{margin-top:10px}.rep .rted{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;margin-top:8px}.rted b{grid-column:1/-1;margin-top:8px}.rted .fl{margin-top:4px}
+.rep h3,.rep{scroll-margin-top:12px}
+.rep .ln span{min-width:0}.rep .ln b{flex:none}
+/* 打分時看的紀錄 */
+.rcs{grid-column:1/-1;display:grid;gap:8px;margin:2px 0}
+.rc{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px;align-items:start;font-size:14px;line-height:1.5}
+.rc>i{font-style:normal;font-size:12px;font-weight:700;border-radius:99px;padding:2px 8px;background:var(--sky);color:var(--deep);white-space:nowrap}.rc.b>i{background:#FBE3DD;color:#8E2A18}
+.rc b{white-space:nowrap}.rc em{display:block;font-style:normal;font-size:13px;color:var(--mute)}
+.rc summary{min-height:36px;line-height:36px;color:var(--blue);font-weight:700;cursor:pointer}.rc details p{margin:0 0 8px;font-size:13px;color:var(--mute)}

@@ -1,4 +1,4 @@
--- 考核（2027-01-02 第二批）。只新增表和函式，可重複執行。要先跑 home_batch1.sql、receipts.sql。還原：reviews_rollback.sql
+-- 考核（2027-01-02 第二批）。只新增表和函式，可重複執行。要先跑 home_batch1.sql、receipts.sql；讀紀錄的函式在 staff_records.sql（建好表之後跑）。還原：reviews_rollback.sql
 -- 誰看得到：老闆全部；幹部只有自己店員工的第 1–10 項原始分數（看不到出勤、老闆改的分數、金額）；
 -- 員工（含幹部看自己的）只有自己的，而且要老闆按「談完了」之後才看得到。
 -- 一期：上個月 21 號到這個月 20 號，用「YYYY-MM」記（1 月期＝12/21–1/20）。
@@ -156,9 +156,9 @@ revoke all on function public._rev_from(text), public._rev_targets(text, text), 
 -- ---------- 幹部打分 ----------
 create or replace function public.review_lead_load(p_token text, p_store text, p_period text)
 returns json language plpgsql security definer set search_path = public as $$
-declare e employees; a date;
+declare e employees;
 begin
-  e := _require_admin(p_token, p_store); a := _rev_from(p_period);
+  e := _require_admin(p_token, p_store); perform _rev_from(p_period);
   if p_store is null then raise exception 'forbidden'; end if;
   return json_build_object(
     'defs', (select json_agg(json_build_object('i', item, 'name', name, 'opts', opts, 'guide', guide) order by item) from review_item_def where item <= 10),
@@ -166,9 +166,8 @@ begin
         's', (select json_object_agg(i.item, i.lead_score) from review_items i where i.review_id = r.id and i.item <= 10 and i.lead_score is not null),
         'n', (select json_object_agg(i.item, i.lead_note) from review_items i where i.review_id = r.id and i.item <= 10 and i.lead_note is not null)) order by t.id), '[]'::json)
       from _rev_targets(p_period, p_store) t left join reviews r on r.period = p_period and r.employee_id = t.id where t.kind = '員工'),
-    'records', (select coalesce(json_agg(json_build_object('e', s.employee_id, 'i', s.item, 'd', s.on_date, 'g', s.good, 't', s.note) order by s.on_date), '[]'::json)
-      from staff_records s join _rev_targets(p_period, p_store) t on t.id = s.employee_id and t.kind = '員工'
-      where s.on_date between a and (p_period || '-20')::date and s.item is distinct from 11 and (s.lead_ok or s.by_id = e.id)));
+    'rec_at', (select last_at from record_link),
+    'records', (select coalesce(json_agg(x), '[]'::json) from _rev_targets(p_period, p_store) t, jsonb_array_elements(_rec_json(p_period, t.id, e.id)) x where t.kind = '員工'));
 end $$;
 
 create or replace function public._rev_lead_open(p_token text, p_period text, p_employee text)
@@ -220,14 +219,16 @@ begin
         union select e.id, e.name, r2.store, r2.category, r2.kind from reviews r2 join employees e on e.id = r2.employee_id
           where r2.period = p_period and not exists (select 1 from _rev_targets(p_period, null) q where q.id = r2.employee_id)) t
       left join reviews r on r.period = p_period and r.employee_id = t.id) x),
+    'rec_at', (select last_at from record_link),
+    'miss', (select coalesce(json_agg(json_build_object('d', on_text, 's', store, 'n', name, 'by', by_name, 'why', why) order by found_at, src_key), '[]'::json) from record_miss),
     'periods', (select coalesce(json_agg(distinct period), '[]'::json) from reviews));
 end $$;
 
 create or replace function public.review_get(p_token text, p_period text, p_employee text)
 returns json language plpgsql security definer set search_path = public as $$
-declare a date; v bigint; j jsonb;
+declare v bigint; j jsonb;
 begin
-  perform _require_owner(p_token); a := _rev_from(p_period);
+  perform _require_owner(p_token); perform _rev_from(p_period);
   select id into v from reviews where period = p_period and employee_id = p_employee;
   if v is not null then j := _rev_json(v);
   else
@@ -238,8 +239,8 @@ begin
   end if;
   return (j || jsonb_build_object(
     'defs', (select jsonb_agg(jsonb_build_object('i', item, 'opts', opts, 'guide', guide) order by item) from review_item_def),
-    'records', (select coalesce(jsonb_agg(jsonb_build_object('i', s.item, 'd', s.on_date, 'g', s.good, 't', s.note, 'by', b.name) order by s.on_date), '[]'::jsonb)
-      from staff_records s left join employees b on b.id = s.by_id where s.employee_id = p_employee and s.on_date between a and (p_period || '-20')::date),
+    'rec_at', (select last_at from record_link),
+    'records', _rec_json(p_period, p_employee, null),
     'cash', (select coalesce(jsonb_agg(jsonb_build_object('title', c.title, 'amount', c.amount) order by c.id), '[]'::jsonb) from receipts c where c.review_id = v and c.voided_at is null)))::json;
 end $$;
 

@@ -1,5 +1,5 @@
 -- 新版首頁：班表讀取＋首頁一次拿完（2027-01-02）。只新增表和函式，不動既有的表、函式、資料。可重複執行。
--- 要先跑 home_batch1.sql、receipts.sql、reviews.sql、announcements.sql。還原：home_load_rollback.sql
+-- 要先跑 home_batch1.sql、receipts.sql、reviews.sql、lead_reviews.sql、announcements.sql。還原：home_load_rollback.sql
 
 -- 班表上用一個字代表的支援的人（對照真名的內容只放在資料庫，不放程式庫）
 create table if not exists public.shift_alias (
@@ -91,7 +91,8 @@ begin
       from loans l where l.employee_id = e.id and l.status = '進行中'),
     'me', _my_shift_json(e.id, a, n),
     'slip', (select count(*) from receipts x where x.employee_id = e.id and x.place = '員工App' and x.voided_at is null and x.signed_at is null),
-    'rev', (select count(*) from reviews x where x.employee_id = e.id and x.asked_at is not null and x.signed_at is null),
+    'rev', (select count(*) from reviews x where x.employee_id = e.id and x.asked_at is not null and x.signed_at is null)
+      + (select count(*) from lead_reviews x where x.employee_id = e.id and x.asked_at is not null and x.signed_at is null),
     'ann', (select count(*) from announcement_people p join announcements x on x.id = p.ann_id where p.employee_id = e.id and p.signed_at is null and x.voided_at is null and x.closed_at is null));
   if e.system_role in ('老闆','幹部') then
     r := r || jsonb_build_object('stores', (select jsonb_object_agg(s.code, jsonb_build_object(
@@ -106,7 +107,7 @@ begin
   if e.system_role = '老闆' then
     r := r || jsonb_build_object(
       'talk', (select count(*) from reviews x where x.submitted_at is not null and x.asked_at is null and not x.from_old),
-      'wsign', (select count(*) from reviews x where x.asked_at is not null and x.signed_at is null),
+      'wsign', (select count(*) from reviews x where x.asked_at is not null and x.signed_at is null) + (select count(*) from lead_reviews x where x.asked_at is not null and x.signed_at is null),
       'anno', (select count(*) from announcement_people p join announcements x on x.id = p.ann_id join employees w on w.id = p.employee_id
         where p.signed_at is null and x.voided_at is null and x.closed_at is null and w.status <> '離職'),
       'loans', (select coalesce(jsonb_agg(jsonb_build_object('store', l.store, 'employee_id', l.employee_id, 'amount', l.amount, 'balance', l.balance, 'kind', l.kind,

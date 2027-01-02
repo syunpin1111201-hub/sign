@@ -176,13 +176,13 @@ const line1 = (s, d) => {
 };
 
 // ---------- 共用的畫面 ----------
-const head = (t, x, back) => `<div class="kh"><button class="bk" data-go="${back || 'home'}">‹ ${back === 'add' ? '快速輸入' : back === 'sch' ? '兩店班表' : '首頁'}</button><h2>${t}</h2><p>${x || ''}</p></div>`;
+const head = (t, x, back) => `<div class="kh"><button class="bk" data-go="${back || 'home'}">‹ ${back === 'add' ? '快速輸入' : back === 'sch' ? '兩店班表' : back === 'kao' ? '考核' : '首頁'}</button><h2>${t}</h2><p>${x || ''}</p></div>`;
 const NAV = {
   老闆: [['home', '首頁', 'home'], ['chart', '報表', 'rep'], ['add', '輸入', 'add'], ['star', '考核', 'kao'], ['id', '員工', 'emp'], ['user', '更多', 'more']],
   幹部: [['home', '首頁', 'home'], ['week', '店裡班表', 'shop'], ['cal', '我的班', 'my'], ['star', '考核', 'kao'], ['user', '更多', 'more']],
   員工: [['home', '首頁', 'home'], ['week', '班表', 'my'], ['note', '公告', 'ann'], ['coin', '借支', 'myloan'], ['user', '我的', 'more']]
 };
-const UNDER = { exp: 'add', pub: 'add', slip: 'add', loannew: 'add', sch: 'home', todo: 'home', loan: 'home' };
+const UNDER = { exp: 'add', pub: 'add', slip: 'add', loannew: 'add', sch: 'home', todo: 'home', loan: 'home', kaolead: 'kao' };
 const nav = () => { const N = NAV[VIEW], on = N.some(x => x[2] === PAGE) ? PAGE : UNDER[PAGE] || 'more'; return `<div class="nav" style="grid-template-columns:repeat(${N.length},minmax(0,1fr))">${N.map(x => `<button class="${x[2] === on ? 'on' : ''}${x[0] === 'add' ? ' pl' : ''}" data-go="${x[2]}">${ic(x[0])}${x[1]}${x[2] === 'ann' && D.ann ? `<i class="nb">${D.ann}</i>` : ''}</button>`).join('')}</div>`; };
 const line = (i, t, x, go) => `<button class="say b" data-go="${go}">${ic(i)}<span><b>${t}</b>${x ? `<small>${x}</small>` : ''}</span><span class="go">${ic('go')}</span></button>`;
 const old = (L, t) => `<div class="box soonb"><h3>${t || '還沒接，先用舊版'}</h3><p>${L.join('、')}</p><a class="cta g" href="${OLD}">打開舊版</a></div>`;
@@ -213,7 +213,7 @@ function homeBoss() {
   return `<div class="hero">${hello(1)}<div class="ask"><div class="sec"><h2>等你決定</h2>${rows.length ? `<span>${rows.length} 件</span>` : ''}</div><div class="list">${rows.join('') || `<p class="ld">${broke ? '有資料沒讀到，等一下再打開看看' : '目前沒有等你決定的事'}</p>`}</div></div></div>
  <div class="body"><button class="ros" data-go="sch"><span class="rh"><b>今天班表 ${md(d)}（${WD[dow(d)]}）</b><span>看時間線 ›</span></span>${goBox(d, '今天要過去')}${roster(d, STORES)}</button>
  <div class="fast">${[['coin', 'tea', '借支還欠', owe === null ? '沒讀到' : money(owe), 'loan'], ['note', 'red', '每月待辦', T.v ? (next ? todoWhen(next) + ' ' + esc(next.title) : '都做完了') : fail(T), 'todo']].map(x => `<button data-go="${x[4]}"><span class="dot" style="--c:${C[x[1]]}">${ic(x[0])}</span><span><small>${x[2]}</small><b>${x[3]}</b></span></button>`).join('')}</div>
- <p class="fine ctr">淨利、今天營收還沒接，先看舊版。</p></div>`;
+ <p class="fine ctr">今天營收還沒接，先看舊版。</p></div>`;
 }
 // 幹部、員工：自己今天和明天的班
 const myRows = d => { const r = (SH.me || {})[d.slice(0, 7)]; if (!r) return { w: '載入中…' }; if (!r.v) return { w: r.soon ? '還沒接' : '沒讀到' }; return { L: r.v.filter(x => x.date === d).map(x => ({ ...x, t: parseT(x.time) })) }; };
@@ -399,7 +399,7 @@ const loadCopy = () => call('export_status').then(r => { CP = r; if (PAGE === 'c
 function pageCopy() {
   const v = CP && CP.v, at = v && v.last_at;
   return head('檔案抄本', '新版的資料，自動抄一份到 Google 檔案') + `<div class="body"><div class="box">${!CP ? '<p class="fine" style="margin:0">載入中…</p>' : !v ? `<p class="fine" style="margin:0">${fail(CP)}，等一下再打開看看。</p>` : `<h3>${at ? '上次更新 ' + when(at) : v.linked ? '連上了，還沒抄過' : '還沒連上'}</h3>${v.error ? '<p class="fine">最近一次沒有抄成功，會自己再試。</p>' : ''}${v.url ? `<a class="cta" href="${esc(v.url)}" target="_blank" rel="noopener">打開檔案</a>` : ''}<button class="cta${v.url ? ' g' : ''}" data-copy="1"${busy ? ' disabled' : ''} style="margin-top:10px">${busy ? '抄寫中，大約半分鐘…' : v.linked ? '現在更新' : '連上並抄第一份'}</button>`}<div class="err" id="cpErr"></div></div>
- <div class="box"><p class="fine" style="margin-top:0">有：員工資料、調薪、借支、扣款、支出、簽收單、職能、考核、公告簽名。</p><p class="fine">每 10 分鐘看一次，有變才更新。要改資料在 App 改，檔案裡改的不會回來。</p><p class="fine">檔案裡有薪資和借支，不要分享給別人。</p></div></div>`;
+ <div class="box"><p class="fine" style="margin-top:0">有：員工資料、調薪、借支、扣款、支出、簽收單、職能、考核、幹部考核、公告簽名、來客數。</p><p class="fine">每 10 分鐘看一次，有變才更新。要改資料在 App 改，檔案裡改的不會回來。</p><p class="fine">檔案裡有薪資和借支，不要分享給別人。</p></div></div>`;
 }
 function sendCopy() {
   const before = CP && CP.v && CP.v.last_at, wait = ms => new Promise(r => setTimeout(r, ms));
@@ -416,10 +416,10 @@ const pageMore = () => {
  <div style="height:14px"></div>${old(o ? ['留茶湯', '幹部週報', '劃假', '今天核對', '查詢', '手機通知'] : l ? ['考試', '清潔驗收', '報廢', '營收報表', '入庫', '留茶湯', '週報', '劃假', '拜訪'] : ['劃假', '考試', '清潔表', '報廢', '營收報表', '留茶湯', '拜訪', '開會內容', '欠時數', '對可樂說'])}
  ${isOwner() && o ? `<div class="sec"><h2>看別人的畫面</h2><span>用你的帳號看排版</span></div><div class="cs"><button data-view="幹部">幹部畫面</button><button data-view="員工">員工畫面</button></div>` : ''}<div class="two2 eq"><button class="cta g" data-pw="1">改密碼</button><button class="cta g" data-out="1">登出</button></div></div>`;
 };
-const PAGES = { home: () => VIEW === '老闆' ? homeBoss() : homeMe(), sch: pageSch, shop: pageShop, my: pageMy, todo: pageTodo, add: pageAdd, exp: pageExp, pub: pagePub, copy: pageCopy, slip: () => pageSlip(), slipmy: () => pageSlipMy(), more: pageMore, rep: pageSoon('報表', ['淨利', '營收', '人事成本', '耗損', '柚香307', '熱銷商品', '支出']), kao: pageKao, kaomy: pageKaoMy, ann: pageAnn };
+const PAGES = { home: () => VIEW === '老闆' ? homeBoss() : homeMe(), sch: pageSch, shop: pageShop, my: pageMy, todo: pageTodo, add: pageAdd, exp: pageExp, pub: pagePub, copy: pageCopy, slip: () => pageSlip(), slipmy: () => pageSlipMy(), more: pageMore, rep: pageRep, kaolead: pageKaoLead, kao: pageKao, kaomy: pageKaoMy, ann: pageAnn };
 // 沿用原本程式的頁：[標題, 說明, 模組, 分頁]
 const MODS = { emp: ['員工資料', '點名字看詳細', '員工資料', ['員工主檔']], res: ['離職待完成', '兩個都勾完就會消失', '員工資料', ['離職待完成']], loan: ['借支', '', '借支', ['借支總表', '扣款清單', '新增借支']], loannew: ['借支單', '', '借支', ['新增借支']], myloan: ['我的借支', '', '我的借支', ['我的借支']] };
-const ALLOW = { 老闆: ['home', 'rep', 'add', 'kao', 'emp', 'more', 'sch', 'todo', 'exp', 'pub', 'slip', 'copy', 'res', 'loan', 'loannew', 'ann'], 幹部: ['home', 'shop', 'my', 'kao', 'kaomy', 'ann', 'res', 'emp', 'myloan', 'slipmy', 'more'], 員工: ['home', 'my', 'ann', 'kaomy', 'myloan', 'slipmy', 'more'] };
+const ALLOW = { 老闆: ['home', 'rep', 'add', 'kao', 'kaolead', 'emp', 'more', 'sch', 'todo', 'exp', 'pub', 'slip', 'copy', 'res', 'loan', 'loannew', 'ann'], 幹部: ['home', 'shop', 'my', 'kao', 'kaomy', 'ann', 'res', 'emp', 'myloan', 'slipmy', 'more'], 員工: ['home', 'my', 'ann', 'kaomy', 'myloan', 'slipmy', 'more'] };
 let MOD = '', SUB = '';
 
 function draw(stay) {
@@ -457,7 +457,9 @@ function open1() {
   if (PAGE === 'slip') { SL.list = null; loadSlip(); }
   if (PAGE === 'slipmy') { SM = null; loadSlipMy(); }
   if (PAGE === 'kao') { if (VIEW === '幹部') { KL = { p: kNow(), n: '', r: null }; loadLead(); } else { K = freshK(); loadKao(); } }
-  if (PAGE === 'kaomy') { KM = null; loadKM(); }
+  if (PAGE === 'kaolead') { LD = { ...freshLD(), i: LD && LD.i || '' }; loadLD(); }
+  if (PAGE === 'rep') { RP = freshRP(); loadRep(); }
+  if (PAGE === 'kaomy') { KM = LM = null; loadKM(); }
   if (PAGE === 'ann') { A = { r: null, id: '', one: null }; AF = null; loadAnn(); }
   draw(); scrollTo(0, 0);
   if (!D.at || Date.now() - D.at > 60000 || PAGE === 'home') loadHome();
@@ -468,10 +470,10 @@ function needMonth() {
   if (miss.length) Promise.all(miss.map(s => s === 'me' ? loadMine(ym) : loadShift(s, ym))).then(() => { if (SS.ym === ym) draw(1); });
 }
 // 重畫之前先把打到一半的字留下來
-function keep() { document.querySelectorAll('#ap [data-in]').forEach(e => { const k = e.dataset.in; if (k === 'pa') PB.a = e.value; else if (k === 'pb') PB.b = e.value; else if (k.slice(0, 2) === 'k_') kaoKeep(k.slice(2), e.value); else if (k.slice(0, 2) === 'a_') annKeep(k.slice(2), e.value); else if (k.slice(0, 2) === 's_') SL.f[k.slice(2)] = e.value; else if (EX) EX[k] = e.value; }); }
+function keep() { document.querySelectorAll('#ap [data-in]').forEach(e => { const k = e.dataset.in; if (k === 'pa') PB.a = e.value; else if (k === 'pb') PB.b = e.value; else if (k.slice(0, 2) === 'k_') kaoKeep(k.slice(2), e.value); else if (k.slice(0, 2) === 'l_') leadKeep(k.slice(2), e.value); else if (k.slice(0, 2) === 'r_') repKeep(k.slice(2), e.value); else if (k.slice(0, 2) === 'a_') annKeep(k.slice(2), e.value); else if (k.slice(0, 2) === 's_') SL.f[k.slice(2)] = e.value; else if (EX) EX[k] = e.value; }); }
 
 $('home').addEventListener('input', e => { if (e.target.dataset.in) keep(); });
-$('home').addEventListener('change', e => { if (e.target.id === 'aFile') return annFile(e.target); if (/^k_l\d/.test(e.target.dataset.in || '')) { keep(); return kaoChange(e.target.dataset.in.slice(2)); } if (e.target.dataset.in === 's_who' || e.target.dataset.in === 's_see') { keep(); draw(1); } });
+$('home').addEventListener('change', e => { if (e.target.id === 'aFile') return annFile(e.target); if (/^k_l\d/.test(e.target.dataset.in || '')) { keep(); return kaoChange(e.target.dataset.in.slice(2)); } if (/^l_(word|next)$/.test(e.target.dataset.in || '')) { keep(); return leadChange(e.target.dataset.in.slice(2)); } if (e.target.dataset.in === 's_who' || e.target.dataset.in === 's_see') { keep(); draw(1); } });
 $('home').addEventListener('click', e => {
   const s = e.target.closest('#subTabs span'); if (s) { SUB = s.dataset.sub; LOAN_PERSON = null; openMod(); return; }
   const b = e.target.closest('button'); if (!b) return; const q = b.dataset;
@@ -479,6 +481,8 @@ $('home').addEventListener('click', e => {
   if (q.sl) { keep(); return slipClick(q.sl, b); }
   if (q.k) { keep(); return kaoClick(q.k, b); }
   if (q.an) { keep(); return annClick(q.an, b); }
+  if (q.l) { keep(); return leadClick(q.l, b); }
+  if (q.r) { keep(); return repClick(q.r); }
   if (q.eye) { HIDE = !HIDE; localStorage.setItem('v2_hide', HIDE ? '1' : '0'); draw(1); toast(HIDE ? '金額藏起來了，再按一次就會出現' : '金額顯示了'); return; }
   if (q.view) { VIEW = q.view; D = {}; if (location.hash.slice(1) === 'home') open1(); else go('home'); return; }
   if (q.out) return logout();
@@ -505,7 +509,7 @@ $('home').addEventListener('click', e => {
 // ---------- 進首頁 ----------
 function enterHome() {
   VIEW = ME.role === '老闆' ? '老闆' : ME.role === '幹部' ? '幹部' : '員工';
-  D = {}; MOD = SUB = ''; EX = EXL = PB = null; SIGN = SM = K = KL = KM = A = AF = null; SL = freshSlip(); Object.keys(SH).forEach(k => delete SH[k]);
+  D = {}; MOD = SUB = ''; EX = EXL = PB = null; SIGN = SM = K = KL = KM = LD = LM = RP = A = AF = null; SL = freshSlip(); Object.keys(SH).forEach(k => delete SH[k]);
   renderSwitch(); show('home'); open1();
 }
 (function boot() {

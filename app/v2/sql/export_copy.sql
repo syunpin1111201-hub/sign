@@ -77,7 +77,17 @@ begin
     json_build_object('name', '公告簽名', 'head', json_build_array('發布日','公告','種類','門市','姓名','簽名時間','狀態'),
       'rows', (select coalesce(json_agg(json_build_array(to_char(a.created_at at time zone 'Asia/Taipei', 'YYYY-MM-DD'), a.title, a.kind, p.store, e.name, to_char(p.signed_at at time zone 'Asia/Taipei', 'YYYY-MM-DD HH24:MI'),
         case when p.signed_at is not null then '已簽' when a.closed_at is not null then '沒簽，已結束' else '還沒簽' end) order by a.created_at desc, a.id desc, p.store desc, e.id), '[]'::json)
-        from announcement_people p join announcements a on a.id = p.ann_id join employees e on e.id = p.employee_id where a.voided_at is null))
+        from announcement_people p join announcements a on a.id = p.ann_id join employees e on e.id = p.employee_id where a.voided_at is null)),
+    json_build_object('name', '幹部考核', 'head', json_build_array('考核月份','門市','姓名','種類','總分','日常工作','老闆總評','本期紀錄','自動統計','應得分紅%','實發分紅%','責任獎金','茶譜獎金','柚香','這期的話','下個月要改的','談完時間','簽名時間'),
+      'rows', (select coalesce(json_agg(json_build_array(r.period, r.store, e.name, r.kind, j #> '{sum,total}', j #> '{sum,daily}', j #> '{sum,rev}', j #> '{sum,ev}', j #> '{sum,auto}', case when r.kind = '幹部' then j #> '{sum,due}' end, j -> 'pct',
+        case r.duty when true then '發' when false then '不發' end, case r.tea when true then '發' when false then '不發' end, r.citrus, r.word, r.next_word,
+        to_char(r.asked_at at time zone 'Asia/Taipei', 'YYYY-MM-DD HH24:MI'), to_char(r.signed_at at time zone 'Asia/Taipei', 'YYYY-MM-DD HH24:MI')) order by r.period desc, r.store desc, r.employee_id), '[]'::json)
+        from lead_reviews r join employees e on e.id = r.employee_id, lateral (select coalesce(r.snap, _lead_json(r.period, r.employee_id, true)) j) q)),
+    json_build_object('name', '幹部紀錄', 'head', json_build_array('日期','姓名','正面或待改善','分類','內容','狀態'),
+      'rows', (select coalesce(json_agg(json_build_array(v.on_date, e.name, case when v.good then '正面' else '待改善' end, v.cat, v.note, case when v.voided_at is null then '' else '已刪除' end) order by v.on_date desc, v.id desc), '[]'::json)
+        from lead_events v join employees e on e.id = v.employee_id)),
+    json_build_object('name', '來客數', 'head', json_build_array('月份','門市','來客數','客單價'),
+      'rows', (select coalesce(json_agg(json_build_array(month, store, guests, ticket) order by month desc, store desc), '[]'::json) from report_traffic))
   );
 end $$;
 
