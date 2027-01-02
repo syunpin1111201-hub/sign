@@ -6,7 +6,7 @@
 <title>我喜歡上班</title>
 <link rel="preconnect" href="https://ylspqmehskskhhrauwoo.supabase.co" crossorigin>
 <link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Chiron+GoRound+TC:wght@400;700;900&display=swap">
-<link rel="stylesheet" href="home.css?v=13">
+<link rel="stylesheet" href="home.css?v=14">
 <style>
   * { box-sizing: border-box; }
   .scr { display: none; min-height: 100vh; padding: 24px 16px 40px; }
@@ -764,6 +764,7 @@ function openDetail(id) {
   const active = x.status === '在職' || x.status === '留職停薪';
   const salary = x.current_salary != null ? Number(x.current_salary).toLocaleString() : '';
   const btns = [];
+  if (isOwner()) btns.push(`<button class="btn small" data-act="more">補資料</button>`);
   if (active && isOwner()) btns.push(`<button class="btn small danger" data-act="resign">離職</button>`);
   if (!active && isOwner()) btns.push(`<button class="btn small" data-act="rehire">復職</button>`);
   if (active && isOwner()) btns.push(`<button class="btn small" data-act="salary">薪資 / 等級異動</button>`);
@@ -787,15 +788,18 @@ function openDetail(id) {
     ${isOwner() && x.raises ? `<div class="sec" style="margin-top:14px"><span>調薪紀錄（${x.raises.length}）</span></div><div class="kv">${x.raises.map(r => `<div>${esc(r.date)}</div><div>${esc(r.from || '')} → ${esc(r.to || '')}（${esc(r.pay || '')}）<br><small>${esc(r.why || '')}</small></div>`).join('')}</div>` : ''}
     <div class="actions">${btns.join('')}</div>
     <div id="form"></div>
+    ${isOwner() ? '<div id="more"></div>' : ''}
   </div>`);
+  if (isOwner()) loadMore(x);
   $('panel').querySelectorAll('[data-act]').forEach(b => b.onclick = () => {
     const a = b.dataset.act;
     if (a === 'close') closePanel();
     else if (a === 'resign') formResign(x);
     else if (a === 'rehire') formRehire(x);
     else if (a === 'salary') formSalary(x);
+    else if (a === 'more') formMore(x);
     else if (a === 'pwreset') resetStaffPassword(x);
-    if ($('form').innerHTML && a !== 'close') $('form').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (a !== 'close' && $('form').innerHTML) $('form').scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
 }
 
@@ -816,6 +820,39 @@ function submitWith(btnId, fn, after, ask) {
       $('fErr').textContent = errText(e);
     });
   };
+}
+
+// 補資料：欄位照員工人事管理表，只有老闆拿得到（資料庫也擋）。[代號, 名稱, 種類或選項, 缺了要不要提醒]
+const MORE = [
+  ['基本', [['route', '學習路線', ['早班正職', '晚班正職', '早班兼職', '晚班兼職', '儲備幹部'], 1], ['cat', '類別', ['正職', '兼職'], 1], ['pay', '薪資制度', ['月薪', '時薪'], 1], ['hire', '到職日', 'date', 1], ['reg', '轉正日', 'date', 0], ['birth', '生日', 'date', 1]]],
+  ['聯絡', [['phone', '電話', 'tel', 1], ['line', 'Line ID', '', 1], ['em', '緊急聯絡人', '', 1], ['emtel', '緊急聯絡電話', 'tel', 1]]],
+  ['證件', [['nid', '身分證字號', 'hide', 1], ['lic', '駕照', ['有', '無'], 1], ['gc', '良民證', ['已繳', '未繳'], 1]]],
+  ['體檢', [['chk', '體檢日期', 'date', 1], ['due', '下次體檢到期', 'date', 0]]],
+  ['勞健保', [['nhi', '健保狀態', ['加保中', '不需要', '已退保'], 1], ['lion', '勞保加保日', 'date', 1], ['nhion', '健保加保日', 'date', 0], ['lioff', '勞保退保日', 'date', 0], ['nhioff', '健保退保日', 'date', 0]]],
+  ['銀行', [['bank', '銀行', '', 1], ['acct', '帳號', 'hide', 1], ['book', '存摺影本', ['已給', '還沒給'], 1]]],
+  ['制服和備註', [['size', '制服尺寸', '', 1], ['uni', '制服領用', ['已領', '未領', '已歸還'], 1], ['notes', '備註', '', 0]]]];
+const MFLD = MORE.flatMap(g => g[1]);
+const MORE_MSG = { bad_date: '日期不對，再看一次年份', need_value: '到職日、類別、薪資制度、生日不能清空', nothing: '沒有改到東西', too_long: '字太多了', bad_field: '有一格填的不對' };
+let MV = null;
+const moreNo = v => MFLD.filter(([k, , t, must]) => must && (!v[k] || (k === 'gc' && v[k] === '未繳') || (k === 'uni' && v[k] === '未領') || (k === 'book' && v[k] === '還沒給'))).map(z => z[1]);
+function loadMore(x) {
+  MV = null; $('more').innerHTML = '<div class="hint">其他資料載入中…</div>';
+  return rpc('staff_more', { p_token: ME.token, p_id: x.id }).then(v => {
+    if (!$('more')) return; MV = v; ['phone', 'emtel'].forEach(k => { if (/^9\d{8}$/.test(v[k] || '')) v[k] = '0' + v[k]; });
+    const no = moreNo(v), skip = ['cat', 'pay', 'hire', 'reg', 'birth', 'phone'], due = v.due && v.due <= addDaysYmd(today(), 30) ? (v.due < today() ? '　已過期' : '　快到了') : '';
+    $('more').innerHTML = `<div class="sec" style="margin-top:14px"><span>其他資料</span></div>${no.length ? `<p class="mno">還缺：${no.join('、')}</p>` : ''}<div class="kv">${MFLD.filter(z => !skip.includes(z[0])).map(([k, n, t]) => `<div>${n}</div><div>${!v[k] ? '' : t === 'hide' ? `<span data-hide="${k}">•••••${esc(v[k].slice(-3))}</span> <button class="btn small ghost" data-see="${k}">看</button>` : esc(v[k]) + (k === 'due' && due ? `<b class="mno">${due}</b>` : '')}</div>`).join('')}</div>`;
+    $('more').querySelectorAll('[data-see]').forEach(b => b.onclick = () => { $('more').querySelector(`[data-hide="${b.dataset.see}"]`).textContent = v[b.dataset.see]; b.remove(); });
+  }, e => { if ($('more')) $('more').innerHTML = `<div class="hint">其他資料沒抓到：${esc(errText(e))}</div>`; });
+}
+const moreIn = ([k, n, t]) => { const v = MV[k] || ''; return `<div class="lbl">${n}</div>` + (Array.isArray(t) ? `<select data-mk="${k}"><option value=""></option>${[...new Set([...t, ...(v ? [v] : [])])].map(o => `<option${o === v ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select>` : `<input data-mk="${k}" type="${t === 'date' || t === 'tel' ? t : 'text'}" autocomplete="off" value="${esc(t === 'hide' ? '' : v)}"${t === 'hide' && v ? ` placeholder="已經有了（末三碼 ${esc(v.slice(-3))}），要改才填"` : ''}>`); };
+function formMore(x) {
+  if (!MV || MV.id !== x.id) { loadMore(x).then(() => { if (MV) formMore(x); }); return; }
+  formBox('補資料（只有你看得到）', `<div class="hint">已經有的都帶出來了，改你要改的就好。等級和薪水在「薪資 / 等級異動」改。</div>${MORE.map(([g, L]) => `<div class="mgp">${g}</div>${L.map(moreIn).join('')}`).join('')}`, 'fSubmit', '存起來');
+  $('form').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const got = () => { const d = {}; $('form').querySelectorAll('[data-mk]').forEach(i => { const k = i.dataset.mk, v = i.value.trim(), hide = k === 'nid' || k === 'acct'; if (hide ? v : v !== (MV[k] || '')) d[k] = v; }); return d; };
+  submitWith('fSubmit', () => rpc('staff_more_save', { p_token: ME.token, p_id: x.id, p_data: got() }).catch(e => { if (MORE_MSG[e.code]) { const m = MORE_MSG[e.code]; setTimeout(() => { if ($('fErr')) $('fErr').textContent = m; }); } throw e; }), () => {
+    rpc('staff_master', { p_token: ME.token, p_store: storeFilter(), p_show_inactive: $('fInactive').checked, p_q: $('fQ').value.trim() || null }).then(r => { LIST = r; renderList(); }, () => {}).then(() => { openDetail(x.id); toast('存好了'); });
+  }, () => { const d = got(), K = Object.keys(d); if (!K.length) return { msg: '還沒有改到東西' }; const nm = k => MFLD.find(z => z[0] === k)[1], del = K.filter(k => !d[k]); return `${x.name} 要改：${K.filter(k => d[k]).map(nm).join('、') || '沒有'}${del.length ? `；清空：${del.map(nm).join('、')}` : ''}。確定？`; });
 }
 
 function formResign(x) {
@@ -884,21 +921,31 @@ function formNew() {
     p_hire: $('nHire').value, p_regular: $('nReg').value || null,
     p_grade: isOwner() ? $('nGrade').value || null : null, p_salary: isOwner() ? Number($('nSalary').value) || null : null,
     p_birthday: $('nBirth').value.trim()
-  }), refreshAfterChange, () => !$('nName').value.trim() ? { msg: '請填姓名' } : !/^\d{4}$/.test($('nBirth').value.trim()) ? { msg: '生日請填 4 碼，例：0315' } : `新增 ${$('nName').value.trim()}？${$('nStore').value}、${$('nCat').value}，${$('nHire').value} 到職。`);
+  }).then(r => { NEWP = { id: r.id, store: $('nStore').value, name: $('nName').value.trim(), job: isOwner() && $('nGrade').value || $('nCat').value, hire: $('nHire').value }; }), () => { loadStaff(); newDone(); }, () => !$('nName').value.trim() ? { msg: '請填姓名' } : !/^\d{4}$/.test($('nBirth').value.trim()) ? { msg: '生日請填 4 碼，例：0315' } : `新增 ${$('nName').value.trim()}？${$('nStore').value}、${$('nCat').value}，${$('nHire').value} 到職。`);
 }
 $('btnNew').onclick = formNew;
+// 新增完給一段寫好的通知，自己貼到管理群組（不寫薪資）
+let NEWP = null;
+function newDone() {
+  const t = `【新進員工】\n店別：${NEWP.store}\n姓名：${NEWP.name}\n職稱：${NEWP.job}\n到職日：${NEWP.hire.replace(/-/g, '/')}`;
+  openPanel(`<div class="panel"><div class="sec"><span>${esc(NEWP.name)} 新增好了</span><button class="btn small ghost" data-act="close">關閉</button></div>
+    <div class="lbl">貼到管理群組，讓大家知道</div><pre class="ntx">${esc(t)}</pre><button class="btn" id="nCopy">複製通知</button>
+    ${isOwner() ? '<button class="btn ghost" id="nMore" style="margin-top:10px">接著補他的資料</button>' : ''}</div>`);
+  $('nCopy').onclick = () => navigator.clipboard.writeText(t).then(() => { toast('複製好了，貼到管理群組'); $('nCopy').textContent = '再複製一次'; }, () => toast('這支手機不能自動複製，長按上面的字'));
+  if ($('nMore')) $('nMore').onclick = () => { const x = LIST.find(r => r.id === NEWP.id); if (!x) { toast('名單還在更新，再按一次'); return; } openDetail(x.id); formMore(x); };
+}
 
 function refreshAfterChange() { closePanel(); loadStaff(); }
 
 </script>
-<script src="kao.js?v=13"></script>
-<script src="lead.js?v=13"></script>
-<script src="rep.js?v=13"></script>
-<script src="job.js?v=13"></script>
-<script src="bonus.js?v=13"></script>
-<script src="shift.js?v=13"></script>
-<script src="leave.js?v=13"></script>
-<script src="exam.js?v=13"></script>
-<script src="home.js?v=13"></script>
+<script src="kao.js?v=14"></script>
+<script src="lead.js?v=14"></script>
+<script src="rep.js?v=14"></script>
+<script src="job.js?v=14"></script>
+<script src="bonus.js?v=14"></script>
+<script src="shift.js?v=14"></script>
+<script src="leave.js?v=14"></script>
+<script src="exam.js?v=14"></script>
+<script src="home.js?v=14"></script>
 </body>
 </html>

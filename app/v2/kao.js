@@ -57,7 +57,7 @@ function kForm(r, draft) {
 }
 
 // 老闆
-const KST = r => r.from_old ? [r.signed ? '已簽名' : '沒簽名', 0] : r.cash ? ['已簽收', 0] : r.signed ? ['已簽名', 0] : r.asked ? ['要重簽', 1] : r.sent || r.sum && r.sum.total != null ? ['還沒談', 1] : r.n ? [`打到 ${r.n}／10`, 0] : ['還沒打', 0];
+const KST = r => r.from_old ? r.signed ? ['✓ 已簽名', 2] : ['未簽名', 1] : r.cash ? ['✓ 已簽收', 2] : r.signed ? ['✓ 已簽名', 2] : r.asked ? ['要重簽', 1] : r.sent || r.sum && r.sum.total != null ? ['還沒談', 1] : r.n ? [`打到 ${r.n}／10`, 0] : ['還沒打', 0];
 const kGet = p => call('review_list', { p_period: p }).then(r => { K.list[p] = r; });
 const loadKao = () => Promise.all([...new Set([K.m, kNow()])].map(kGet)).then(() => { if (PAGE === 'kao' && !SIGN && !K.d) { keep(); draw(1); } });
 const openOne = (id, p) => { K.n = id; K.m = p; K.one = null; K.d = null; K.cash = {}; K.cf = 0; K.ink = {}; draw(); scrollTo(0, 0); return call('review_get', { p_period: p, p_employee: id }).then(r => { K.one = r; if (r.v && !r.v.ver && r.v.kind === '儲備') kEdit(80); if (PAGE === 'kao' && !SIGN) draw(1); }); };
@@ -72,7 +72,7 @@ function pageKao() {
   if (!L.v) return H + `<div class="box"><p class="fine" style="margin:0">${kBad(L)}</p></div></div>`;
   const O = L.v.people.filter(x => x.from_old), P = O.length ? O : L.v.people, live = K.m >= kTalk(), ok = P.filter(x => x.signed).length, old0 = !P.some(x => x.n || x.sum);
   const R = N && N.v ? N.v.people.filter(x => x.kind === '儲備') : [], A = N && N.v ? N.v.people.filter(x => x.kind === '員工') : [];
-  const rw = (x, p) => { const [t, red] = KST(x), s = x.sum; return `<button class="row" data-k="one|${esc(x.id)}|${p}"><span class="dot" style="--c:${x.store === '熱河' ? C.tea : C.blue};font-size:18px;font-weight:900">${esc(x.name.slice(-1))}</span><span><b>${esc(x.name)}${s && s.total != null ? `　${s.total} 分` : ''}</b><small>${x.store}・${x.category}${x.kind === '儲備' ? '・儲備' : ''}</small></span><span class="pill${red ? ' red' : ''}">${t}</span></button>`; };
+  const rw = (x, p) => { const [t, red] = KST(x), s = x.sum; return `<button class="row" data-k="one|${esc(x.id)}|${p}"><span class="dot" style="--c:${x.store === '熱河' ? C.tea : C.blue};font-size:18px;font-weight:900">${esc(x.name.slice(-1))}</span><span><b>${esc(x.name)}${s && s.total != null ? `　${s.total} 分` : ''}</b><small>${x.store}・${x.category}${x.kind === '儲備' ? '・儲備' : ''}</small></span><span class="pill${['', ' red', ' ok'][red]}">${t}</span></button>`; };
   return H + `<div class="sec"><h2>${K.m === kTalk() ? '員工面談' : kMon(K.m) + '考核'}</h2><span>${K.m === kTalk() ? `${+addMonths(K.m, 1).slice(5)}/5 前談完・` : ''}已簽 ${ok}／${P.length} 位</span></div>
  ${old0 ? `<p class="fine" style="margin:0 0 10px">${live ? '這一期新版裡還沒有分數，正式的先看舊版。' : '這個月的考核在舊版，還沒搬過來。'}</p>` : ''}${live && N && N.v && (N.v.miss || []).length ? `<div class="box" style="margin-bottom:12px"><b>${N.v.miss.length} 筆紀錄沒有放進來</b>${N.v.miss.map(x => `<p class="fine">${esc([x.d || '沒寫日期', x.s, x.n, x.by && x.by + '寫的'].filter(Boolean).join('・'))}（${esc(x.why)}）</p>`).join('')}<p class="fine">要去原本的檔案補好日期或名字，這裡才會出現。</p></div>` : ''}${old0 && !live ? '' : `<div class="list">${P.map(x => rw(x, K.m)).join('') || '<p class="ld">沒有名單</p>'}</div>`}
  ${live ? `<div class="sec"><h2>我要打的</h2><span>${kMon(now)}期，${+now.slice(5)}/18 開始</span></div><div class="list">${R.map(x => rw(x, now)).join('')}<button class="row" data-go="kaolead"><span class="dot" style="--c:${C.blue}">${ic('star')}</span><span><b>幹部考核</b><small>${kMon(now < L0 ? L0 : now)}期，打完談完他們才看得到</small></span><span class="go">${ic('go')}</span></button></div>
