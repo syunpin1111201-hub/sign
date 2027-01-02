@@ -2,7 +2,7 @@
  * 我喜歡上班：班表＋檔案抄本＋員工紀錄（Apps Script，獨立專案「班表發布」）
  * 不用部署成網頁，網址維持只有自己能用。全部靠定時觸發去讀、去送，App 只跟資料庫講話。
  * 裝法：貼上整份，執行一次 setup（按授權），再把執行記錄裡的兩串雜湊登記進資料庫（export_link、record_link）。金鑰本身只在這個專案的指令碼屬性。
- * 班表：老闆在 App 按發布後 1 分鐘內讀最新的發出去；發布過的日子改了，30 分鐘沒再動就由資料庫自動更新（sql/shift_auto.sql）。
+ * 班表：老闆在 App 按發布後 5 分鐘內讀最新的發出去；發布過的日子改了，30 分鐘沒再動就由資料庫自動更新（sql/shift_auto.sql）。
  * 檔案抄本：每 10 分鐘看一次資料庫，有變的分頁才重寫。這把金鑰只能讀抄本要的資料。
  * 員工紀錄：有人寫新的才去讀「員工表現追蹤」兩店的工作表現紀錄（每日回報、週報寫員工的部分），送進資料庫給打考核時看。只讀，不改那個檔案。
  * 權限（appsscript.json 的 oauthScopes）：試算表、連外部網址、定時觸發、雲端硬碟只能讀。
@@ -176,15 +176,14 @@ function readDays_(store) {
   return buildPublishDays_(tabs, start, end);
 }
 
-/** 每分鐘：老闆按了發布就馬上讀；沒有的話每 5 分鐘看班表檔案有沒有動過，有動才讀 */
+/** 每 5 分鐘：老闆按了發布就讀最新的；沒有的話看班表檔案有沒有動過，有動才讀。（每分鐘跑會超過 Google 一天 90 分鐘的額度） */
 function shiftTick(force) {
-  var P = PropertiesService.getScriptProperties(), key = P.getProperty('REC_KEY'), m = new Date(), h = (m.getUTCHours() + 8) % 24, full = force === true || m.getUTCMinutes() % 5 === 0;
-  if (!key || (h >= 3 && h < 8 && !full)) return false;
+  var P = PropertiesService.getScriptProperties(), key = P.getProperty('REC_KEY');
+  if (!key) return false;
   var want;
-  try { want = rpc_('shift_want', { p_key: key }) || []; } catch (err) { return false; }   // 網路不穩就等下一分鐘，不要讓 Google 一直寄失敗信
+  try { want = rpc_('shift_want', { p_key: key }) || []; } catch (err) { return false; }   // 網路不穩就等下一次，不要讓 Google 一直寄失敗信
   Object.keys(SCHEDULE_SHEETS).forEach(function (store) {
     var w = want.indexOf(store) >= 0;
-    if (!w && !full) return;
     try {
       var at = String(DriveApp.getFileById(SCHEDULE_SHEETS[store]).getLastUpdated().getTime()), k = 'SH_' + store, old = (P.getProperty(k) || '0|0').split('|');
       // 檔案的修改時間偶爾會慢幾分鐘，所以每半小時不管有沒有動都整份讀一次
@@ -225,7 +224,7 @@ function setup() {
     Logger.log(k + ' 雜湊 ' + sha_(P.getProperty(k)));
   });
   trigger_('copyTick', 10);
-  trigger_('shiftTick', 1);
+  trigger_('shiftTick', 5);
   Logger.log('設定好了');
 }
 
@@ -235,9 +234,10 @@ function firstRun() {
   annFiles_();
 }
 
+/** 先拿掉這支自己裝過的同名觸發，再裝一個，重跑不會變兩個 */
 function trigger_(fn, minutes) {
-  var has = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === fn; });
-  if (!has) ScriptApp.newTrigger(fn).timeBased().everyMinutes(minutes).create();
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === fn) ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger(fn).timeBased().everyMinutes(minutes).create();
 }
 
 function rpc_(fn, arg) {

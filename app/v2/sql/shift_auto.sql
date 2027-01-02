@@ -93,7 +93,7 @@ begin
   end if;
   return json_build_object('ok', true, 'did', r);
 end $$;
--- 老闆有沒有按發布在等（每分鐘問一次，有才去讀班表）
+-- 老闆有沒有按發布在等（每 5 分鐘問一次）
 create or replace function public.shift_want(p_key text) returns json language plpgsql security definer set search_path = public as $$
 begin perform _rec_ok(p_key); return (select coalesce(json_agg(store), '[]'::json) from shift_draft where want_at is not null); end $$;
 
