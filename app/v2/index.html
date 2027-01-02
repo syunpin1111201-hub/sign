@@ -49,6 +49,11 @@
   .kv div:nth-child(odd) { color: #777; }
   .actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0 12px; }
   .panel { border-top: 1px solid #EEE; padding-top: 14px; margin-top: 10px; }
+  #panel > .panel { border-top: 0; padding-top: 0; margin-top: 0; }
+  #pg-mod #panel > .panel > .sec { font-size: 22px; font-weight: 900; }
+  .tel { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 60px; padding: 8px 16px; margin-bottom: 14px; border-radius: 16px; background: #185FA5; color: #fff; text-decoration: none; font-size: 21px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .tel small { font-size: 15px; background: #FAC775; color: #4A2A08; border-radius: 99px; padding: 6px 16px; }
+  .tel.no { background: #F3E7D3; color: #6B5A45; font-size: 16px; font-weight: 400; min-height: 48px; }
   .soon { text-align: center; color: #777; padding: 30px 0; font-size: 14px; }
   .empty { text-align: center; color: #999; padding: 20px 0; font-size: 14px; }
 .chk{display:flex;align-items:center;gap:6px;font-size:14px;margin-right:12px}.chk input{width:18px;height:18px}
@@ -119,13 +124,13 @@
       <select id="hSwitch" aria-label="切換門市" style="display:none;margin-bottom:12px"></select>
       <div class="tabs modbar" id="subTabs" style="display:none"></div>
     <div id="staffView">
-      <div class="sec"><span>員工主檔</span><button class="btn small" id="btnNew">＋ 新增員工</button></div>
+      <div id="staffList"><div class="sec"><span>員工主檔</span><button class="btn small" id="btnNew">＋ 新增員工</button></div>
       <div class="toolbar">
         <select id="fStore"></select>
         <input type="search" id="fQ" placeholder="搜尋名字或員工編號">
         <label><input type="checkbox" id="fInactive" style="width:auto"> 含離職</label>
       </div>
-      <div id="list"></div>
+      <div id="list"></div></div>
       <div id="panel"></div>
     </div>
     <div id="resignView" style="display:none"><div id="pendingBox"></div></div>
@@ -658,6 +663,7 @@ function setStore(st) {
   modRefresh();
 }
 function initStaff() {
+  closePanel(1);
   const fs = $('fStore');
   if (isOwner()) {
     fs.disabled = false;
@@ -760,6 +766,25 @@ function resetStaffPassword(x) {
       alert(msg);
     });
 }
+// 點名字就換成那個人的一頁；關掉回到名單原本的位置
+let LIST_Y = 0;
+function openPanel(html) {
+  if (!$('staffList').hidden) LIST_Y = scrollY;
+  $('staffList').hidden = true; $('hSwitch').style.display = 'none';
+  $('panel').innerHTML = html; $('mBack').textContent = '‹ 員工名單'; $('mBack').onclick = () => closePanel();
+  $('panel').querySelector('[data-act="close"]').onclick = () => closePanel();
+  scrollTo(0, 0);
+}
+function closePanel(stay) {
+  const was = $('staffList').hidden;
+  $('panel').innerHTML = ''; $('staffList').hidden = false;
+  if (!was) return;
+  $('hSwitch').style.display = isOwner() ? 'block' : 'none'; $('mBack').textContent = '‹ 首頁'; $('mBack').onclick = () => go('home');
+  if (!stay) scrollTo(0, LIST_Y);
+}
+// 有些電話存的時候前面的 0 掉了，顯示和撥號時補回來，資料庫的不動
+const telNo = p => { const d = String(p || '').replace(/\D/g, ''); return /^9\d{8}$/.test(d) ? '0' + d : d; };
+const telBox = p => { const d = telNo(p); return d ? `<a class="tel" href="tel:${d}"><span>${/^09\d{8}$/.test(d) ? d.slice(0, 4) + '-' + d.slice(4, 7) + '-' + d.slice(7) : d}</span><small>撥電話</small></a>` : '<div class="tel no">沒有電話</div>'; };
 function openDetail(id) {
   const x = LIST.find(r => r.id === id);
   if (!x) return;
@@ -770,8 +795,9 @@ function openDetail(id) {
   if (!active && isOwner()) btns.push(`<button class="btn small" data-act="rehire">復職</button>`);
   if (active && isOwner()) btns.push(`<button class="btn small" data-act="salary">薪資 / 等級異動</button>`);
   if (isOwner()) btns.push(`<button class="btn small ghost" data-act="pwreset">重設密碼</button>`);
-  $('panel').innerHTML = `<div class="panel">
+  openPanel(`<div class="panel">
     <div class="sec"><span>${esc(x.name)}</span><button class="btn small ghost" data-act="close">關閉</button></div>
+    ${telBox(x.phone)}
     <div class="kv">
       <div>員工編號</div><div>${esc(x.id)}</div>
       <div>門市</div><div>${esc(x.store)}</div>
@@ -786,16 +812,16 @@ function openDetail(id) {
     </div>
     <div class="actions">${btns.join('')}</div>
     <div id="form"></div>
-  </div>`;
+  </div>`);
   $('panel').querySelectorAll('[data-act]').forEach(b => b.onclick = () => {
     const a = b.dataset.act;
-    if (a === 'close') $('panel').innerHTML = '';
+    if (a === 'close') closePanel();
     else if (a === 'resign') formResign(x);
     else if (a === 'rehire') formRehire(x);
     else if (a === 'salary') formSalary(x);
     else if (a === 'pwreset') resetStaffPassword(x);
+    if ($('form').innerHTML && a !== 'close') $('form').scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
-  $('panel').scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 function fieldDate(label, id, value) {
@@ -804,9 +830,11 @@ function fieldDate(label, id, value) {
 function formBox(title, body, submitId, submitText) {
   $('form').innerHTML = `<div class="panel"><div class="sec">${esc(title)}</div>${body}<div class="err" id="fErr"></div><button class="btn" id="${submitId}">${esc(submitText)}</button></div>`;
 }
-function submitWith(btnId, fn, after) {
+// ask()：送出前再問一次的話；資料不對就丟 {msg} 顯示在表單上
+function submitWith(btnId, fn, after, ask) {
   const btn = $(btnId);
   btn.onclick = () => {
+    if (ask) { const q = ask(); $('fErr').textContent = q.msg || ''; if (q.msg || !confirm(q)) return; }
     btn.disabled = true; const old = btn.textContent; btn.textContent = '處理中…';
     fn().then(() => { after(); }).catch(e => {
       btn.disabled = false; btn.textContent = old;
@@ -822,7 +850,7 @@ function formResign(x) {
     const d = $('fDate').value;
     if (!d) return Promise.reject(Object.assign(new Error('x'), { code: 'name_required' }));
     return rpc('staff_resign', { p_token: ME.token, p_id: x.id, p_leave: d, p_reason: $('fReason').value.trim() || null });
-  }, refreshAfterChange);
+  }, refreshAfterChange, () => $('fDate').value ? `確定 ${x.name} 離職？離職日 ${$('fDate').value}。` : { msg: '請選離職日' });
 }
 
 function formRehire(x) {
@@ -837,9 +865,10 @@ function formRehire(x) {
     p_category: $('fCat').value, p_pay_system: $('fPay').value,
     p_regular: $('fReg').value || null, p_grade: $('fGrade').value || null,
     p_salary: Number($('fSalary').value)
-  }), refreshAfterChange);
+  }), refreshAfterChange, () => !$('fHire').value ? { msg: '請選到職日' } : !(Number($('fSalary').value) > 0) ? { msg: '請填薪資' } : `確定 ${x.name} 復職？${$('fHire').value} 到職，${$('fCat').value}，${$('fPay').value} ${Number($('fSalary').value).toLocaleString()} 元${$('fGrade').value ? '，' + $('fGrade').value : ''}。`);
 }
 
+const salaryText = n => Number(n) > 0 ? Number(n).toLocaleString() + ' 元' : '沒有填';
 function formSalary(x) {
   formBox('薪資 / 等級異動（只有老闆可以）', `${fieldDate('異動日', 'fDate', today())}
     <div class="lbl">新薪資</div><input type="number" id="fSalary" inputmode="numeric" placeholder="例：32000">
@@ -849,14 +878,15 @@ function formSalary(x) {
     p_token: ME.token, p_id: x.id, p_date: $('fDate').value,
     p_new: Number($('fSalary').value), p_grade: $('fGrade').value || null,
     p_reason: $('fReason').value.trim() || null
-  }), refreshAfterChange);
+  }), refreshAfterChange, () => !$('fDate').value ? { msg: '請選異動日' } : !(Number($('fSalary').value) > 0) ? { msg: '請填新薪資；只改等級的話，薪資填原本的' } :
+    `確定改 ${x.name} 的薪資？${salaryText(x.current_salary)} 改成 ${salaryText($('fSalary').value)}${$('fGrade').value && $('fGrade').value !== x.grade ? `，等級改成 ${$('fGrade').value}` : ''}，${$('fDate').value} 起。`);
 }
 
 function formNew() {
   const storeOpts = isOwner()
     ? '<option value="熱河">熱河</option><option value="鳳山中山">鳳山中山</option>'
     : `<option value="${esc(ME.store)}">${esc(ME.store)}</option>`;
-  $('panel').innerHTML = `<div class="panel">
+  openPanel(`<div class="panel">
     <div class="sec"><span>新增員工</span><button class="btn small ghost" data-act="close">關閉</button></div>
     <div class="lbl">門市</div><select id="nStore">${storeOpts}</select>
     <div class="lbl">姓名</div><input id="nName" placeholder="例：王小明">
@@ -872,20 +902,18 @@ function formNew() {
     <div class="hint">新員工第一次登入時會被要求改密碼。</div>
     <div class="err" id="fErr"></div>
     <button class="btn" id="nSubmit">新增</button>
-  </div>`;
-  $('panel').querySelector('[data-act="close"]').onclick = () => { $('panel').innerHTML = ''; };
+  </div>`);
   submitWith('nSubmit', () => rpc('staff_create', {
     p_token: ME.token, p_store: $('nStore').value, p_name: $('nName').value.trim(),
     p_category: $('nCat').value, p_pay_system: $('nPay').value,
     p_hire: $('nHire').value, p_regular: $('nReg').value || null,
     p_grade: isOwner() ? $('nGrade').value || null : null, p_salary: isOwner() ? Number($('nSalary').value) || null : null,
     p_birthday: $('nBirth').value.trim()
-  }), () => { $('panel').innerHTML = ''; loadStaff(); });
-  $('panel').scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }), refreshAfterChange, () => !$('nName').value.trim() ? { msg: '請填姓名' } : !/^\d{4}$/.test($('nBirth').value.trim()) ? { msg: '生日請填 4 碼，例：0315' } : `新增 ${$('nName').value.trim()}？${$('nStore').value}、${$('nCat').value}，${$('nHire').value} 到職。`);
 }
 $('btnNew').onclick = formNew;
 
-function refreshAfterChange() { $('panel').innerHTML = ''; loadStaff(); }
+function refreshAfterChange() { closePanel(); loadStaff(); }
 
 </script>
 <script src="home.js"></script>
