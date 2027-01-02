@@ -66,7 +66,18 @@ begin
         case when r.voided_at is not null then '作廢' when exists (select 1 from receipts n where n.replaces = r.id and n.voided_at is null) then '已改開新單' when r.signed_at is null then '還沒簽' else '已簽' end, r.note)
         order by r.created_at desc, r.id desc), '[]'::json) from receipts r join employees e on e.id = r.employee_id)),
     json_build_object('name', '職能', 'head', json_build_array('門市','姓名','櫃台','吧台','煮茶','調飲','評的日期'),
-      'rows', (select coalesce(json_agg(json_build_array(e.store, e.name, s.counter, s.bar, s.brew, s.mix, s.rated_on) order by e.store, e.id), '[]'::json) from employees e left join position_skill s on s.employee_id = e.id where e.status = '在職' and e.system_role is distinct from '老闆'))
+      'rows', (select coalesce(json_agg(json_build_array(e.store, e.name, s.counter, s.bar, s.brew, s.mix, s.rated_on) order by e.store, e.id), '[]'::json) from employees e left join position_skill s on s.employee_id = e.id where e.status = '在職' and e.system_role is distinct from '老闆')),
+    json_build_object('name', '考核', 'head', json_build_array('考核月份','門市','姓名','類別','總分','考核獎金（照分數）','實發考核獎金','實發原因','打分數的人','幹部的話','可樂的話','談完時間','簽名時間','獎金簽收時間')::jsonb ||
+        (select coalesce(json_agg(name order by item), '[]'::json)::jsonb from review_item_def),
+      'rows', (select coalesce(json_agg(json_build_array(r.period, r.store, e.name, r.category, s.j -> 'total', s.j -> 'auto', s.j -> 'pay', r.pay_note, l.name, r.lead_word, r.owner_word,
+          to_char(r.asked_at at time zone 'Asia/Taipei', 'YYYY-MM-DD HH24:MI'), to_char(r.signed_at at time zone 'Asia/Taipei', 'YYYY-MM-DD HH24:MI'), to_char(r.cash_at at time zone 'Asia/Taipei', 'YYYY-MM-DD HH24:MI'))::jsonb ||
+          (select coalesce(jsonb_agg(coalesce(i.owner_score, i.lead_score) order by i.item), '[]'::jsonb) from review_items i where i.review_id = r.id)
+        order by r.period desc, r.store desc, r.employee_id), '[]'::json)
+        from reviews r join employees e on e.id = r.employee_id left join employees l on l.id = r.lead_id, lateral (select _rev_sum(r.id) as j) s)),
+    json_build_object('name', '公告簽名', 'head', json_build_array('發布日','公告','種類','門市','姓名','簽名時間','狀態'),
+      'rows', (select coalesce(json_agg(json_build_array(to_char(a.created_at at time zone 'Asia/Taipei', 'YYYY-MM-DD'), a.title, a.kind, p.store, e.name, to_char(p.signed_at at time zone 'Asia/Taipei', 'YYYY-MM-DD HH24:MI'),
+        case when p.signed_at is not null then '已簽' when a.closed_at is not null then '沒簽，已結束' else '還沒簽' end) order by a.created_at desc, a.id desc, p.store desc, e.id), '[]'::json)
+        from announcement_people p join announcements a on a.id = p.ann_id join employees e on e.id = p.employee_id where a.voided_at is null))
   );
 end $$;
 
