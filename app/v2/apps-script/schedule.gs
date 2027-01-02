@@ -6,6 +6,7 @@
  * 檔案抄本：每 10 分鐘看一次資料庫，有變的分頁才重寫。這把金鑰只能讀抄本要的資料。
  * 員工紀錄：有人寫新的才去讀「員工表現追蹤」兩店的工作表現紀錄（每日回報、週報寫員工的部分），送進資料庫給打考核時看。只讀，不改那個檔案。
  * 店裡的檔案：拜訪紀錄和排程、外送每天幾單、茶葉用量跟平常比。只讀，不改那些檔案。檔案代號放在指令碼屬性，沒設就不跑。
+ * 舊檔案的分頁：資料庫說要搬哪幾張（old_want）才讀，只讀 OLD_TABS 寫的這幾張，送一次就停。
  * 權限（appsscript.json 的 oauthScopes）：試算表、連外部網址、定時觸發、雲端硬碟只能讀。
  */
 
@@ -287,6 +288,7 @@ function cell_(v) {
 function copyTick() {
   recTick();
   shopTick();
+  oldTick();
   var P = PropertiesService.getScriptProperties(), key = P.getProperty('COPY_KEY'), lock = LockService.getScriptLock();
   if (!key || !lock.tryLock(20000)) return false;
   try {
@@ -454,4 +456,29 @@ function shopTick(force) {
     } catch (err) { Logger.log(store + ' ' + (err.message || err)); }   // 下一次再試，資料庫留著上一次的
   });
   return true;
+}
+
+// ---------- 舊檔案的分頁 ----------
+// 指令碼屬性：BOSS_FILE（老闆管理中心）、OPS_FILE（營運回報）、EMP_FILE（員工人事）；新人訓練在 REC_FILE
+var OLD_TABS = {
+  adj: ['BOSS_FILE', '48_留茶湯調整'], fridge: ['BOSS_FILE', '49_冰箱茶桶'], punch: ['BOSS_FILE', '35_打卡申覆'], weekly: ['OPS_FILE', '幹部週報'],
+  att: ['BOSS_FILE', '34_考勤異常'], spot: ['BOSS_FILE', '44_清潔抽查'], place: ['BOSS_FILE', '51_拜訪地點'], stall: ['BOSS_FILE', '52_拜訪攤位'],
+  red: ['OPS_FILE', '紅榜'], redstd: ['OPS_FILE', '紅榜標準'], black: ['OPS_FILE', '黑榜'], train: ['REC_FILE', '新人訓練紀錄'], trainstd: ['REC_FILE', '新人訓練主檔'],
+  meet: ['EMP_FILE', '開會內容'], say: ['EMP_FILE', '對可樂說']
+};
+function oldTick() {
+  var P = PropertiesService.getScriptProperties(), key = P.getProperty('REC_KEY'), want = [];
+  if (!key || !P.getProperty('BOSS_FILE')) return false;
+  try { want = rpc_('old_want', { p_key: key }) || []; } catch (err) { return false; }
+  want.forEach(function (k) {
+    var t = OLD_TABS[k], rows = [], e = null;
+    try {
+      if (!t) throw new Error('沒有這一張');
+      var sh = SpreadsheetApp.openById(P.getProperty(t[0])).getSheetByName(t[1]);
+      if (!sh) throw new Error('找不到分頁 ' + t[1]);
+      rows = sh.getDataRange().getDisplayValues();
+    } catch (err) { e = String(err.message || err); }
+    try { Logger.log(k + ' ' + JSON.stringify(rpc_('old_tab_put', { p_key: key, p_kind: k, p_rows: rows, p_error: e }))); } catch (err) { Logger.log(k + ' ' + (err.message || err)); }
+  });
+  return want.length;
 }
