@@ -112,3 +112,14 @@ textarea.out{width:100%;min-height:380px;border:1.5px solid var(--line);border-r
 .nw{display:grid;grid-template-columns:1fr auto auto;gap:14px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
 .nw .btn{min-height:46px;width:auto;font-size:16px}.nw .lnk{min-width:44px}
 .msg{line-height:1.6;resize:vertical}
+a.btn{text-decoration:none;display:flex;align-items:center;justify-content:center}
+/* iPhone 的時間格會多長出左右留白的寬度，疊到隔壁那格 */
+input[type=time]{-webkit-appearance:none;appearance:none;display:block;max-width:100%}
+@supports(-webkit-touch-callout:none){input[type=time]{padding-inline:0;text-align:center}input[type=time]::-webkit-date-and-time-value{text-align:center;margin:0}}
+.own{display:block;width:100%;background:var(--soft);padding:8px 0}
+.own .wrap{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:44px}
+.own b,.own small{display:block;line-height:1.35}.own small{font-size:14px;color:var(--mute)}
+.own i{flex:none;font-style:normal;font-weight:700;padding:9px 16px;border-radius:10px;background:var(--pick);color:var(--pickink)}
+.own.need{background:var(--hotbg);color:#fff}.own.need small{color:#fff}.own.need i{background:#fff;color:#14211d}
+.gs .wrap{-webkit-mask-image:linear-gradient(90deg,#000 calc(100% - 40px),#0000);mask-image:linear-gradient(90deg,#000 calc(100% - 40px),#0000);padding-right:40px}
+.head .btn{background:#fff;color:#14211d}
