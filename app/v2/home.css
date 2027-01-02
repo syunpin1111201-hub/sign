@@ -434,3 +434,9 @@ button:disabled.tp{opacity:1}
 
 .pill.ok{background:var(--sky);color:var(--deep)}
 .mno{color:var(--red);font-weight:700}.mgp{font-size:17px;font-weight:900;margin:22px 0 -6px;padding-top:12px;border-top:1.5px solid var(--line)}.ntx{font:inherit;font-size:16px;line-height:1.6;white-space:pre-wrap;background:#fff;border:1.5px solid var(--line);border-radius:14px;padding:12px 14px;margin:0 0 12px;user-select:text;-webkit-user-select:text}
+
+/* 銀行帳號 */
+#pg-mod .bkb{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:2px 12px;align-items:center;padding:10px 16px;margin:0 0 14px;border:1.5px solid var(--line);border-radius:16px;background:#fff}
+#pg-mod .bkb small{grid-column:1;font-size:14px;color:var(--mute)}#pg-mod .bkb b{grid-column:1;font-size:20px;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;user-select:all;-webkit-user-select:all}#pg-mod .bkb .btn{grid-column:2;grid-row:1/3;min-height:44px}
+#pg-mod .bkr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.6fr);gap:8px;padding:8px 0;border-bottom:1px solid var(--line);font-size:16px}#pg-mod .bkr small{display:block;font-size:13px;color:var(--mute)}#pg-mod .bkr span:last-child{text-align:end;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+#pg-mod .stp{margin:0 0 12px;padding-inline-start:22px;font-size:16px;line-height:1.7}#bkIn{width:100%;font:inherit;font-size:16px;padding:12px;border:1.5px dashed var(--tea);border-radius:14px;background:var(--cream)}

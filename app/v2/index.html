@@ -6,7 +6,7 @@
 <title>我喜歡上班</title>
 <link rel="preconnect" href="https://ylspqmehskskhhrauwoo.supabase.co" crossorigin>
 <link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Chiron+GoRound+TC:wght@400;700;900&display=swap">
-<link rel="stylesheet" href="home.css?v=14">
+<link rel="stylesheet" href="home.css?v=15">
 <style>
   * { box-sizing: border-box; }
   .scr { display: none; min-height: 100vh; padding: 24px 16px 40px; }
@@ -128,6 +128,7 @@
       <div class="tabs modbar" id="subTabs" style="display:none"></div>
     <div id="staffView">
       <div id="staffList"><div class="sec"><span>員工主檔</span><button class="btn small" id="btnNew">＋ 新增員工</button></div>
+      <button class="btn small ghost" id="btnBank" style="margin:0 0 12px" hidden>貼上銀行帳號</button>
       <div class="toolbar">
         <select id="fStore"></select>
         <input type="search" id="fQ" placeholder="搜尋名字或員工編號">
@@ -636,6 +637,7 @@ function setStore(st) {
   modRefresh();
 }
 function initStaff() {
+  $('btnBank').hidden = !isOwner();
   closePanel(1);
   const fs = $('fStore');
   if (isOwner()) {
@@ -772,6 +774,7 @@ function openDetail(id) {
   openPanel(`<div class="panel">
     <div class="sec"><span>${esc(x.name)}</span><button class="btn small ghost" data-act="close">關閉</button></div>
     ${telBox(x.phone)}
+    ${isOwner() ? '<div id="bankBox"></div>' : ''}
     <div class="kv">
       <div>員工編號</div><div>${esc(x.id)}</div>
       <div>門市</div><div>${esc(x.store)}</div>
@@ -836,14 +839,52 @@ const MORE_MSG = { bad_date: '日期不對，再看一次年份', need_value: '�
 let MV = null;
 const moreNo = v => MFLD.filter(([k, , t, must]) => must && (!v[k] || (k === 'gc' && v[k] === '未繳') || (k === 'uni' && v[k] === '未領') || (k === 'book' && v[k] === '還沒給'))).map(z => z[1]);
 function loadMore(x) {
-  MV = null; $('more').innerHTML = '<div class="hint">其他資料載入中…</div>';
+  MV = null; $('more').innerHTML = '<div class="hint">其他資料載入中…</div>'; if ($('bankBox')) $('bankBox').innerHTML = '<div class="tel no">銀行帳號載入中…</div>';
   return rpc('staff_more', { p_token: ME.token, p_id: x.id }).then(v => {
-    if (!$('more')) return; MV = v; ['phone', 'emtel'].forEach(k => { if (/^9\d{8}$/.test(v[k] || '')) v[k] = '0' + v[k]; });
-    const no = moreNo(v), skip = ['cat', 'pay', 'hire', 'reg', 'birth', 'phone'], due = v.due && v.due <= addDaysYmd(today(), 30) ? (v.due < today() ? '　已過期' : '　快到了') : '';
+    if (!$('more')) return; MV = v; bankBox(x); ['phone', 'emtel'].forEach(k => { if (/^9\d{8}$/.test(v[k] || '')) v[k] = '0' + v[k]; });
+    const no = moreNo(v), skip = ['cat', 'pay', 'hire', 'reg', 'birth', 'phone', 'bank', 'acct'], due = v.due && v.due <= addDaysYmd(today(), 30) ? (v.due < today() ? '　已過期' : '　快到了') : '';
     $('more').innerHTML = `<div class="sec" style="margin-top:14px"><span>其他資料</span></div>${no.length ? `<p class="mno">還缺：${no.join('、')}</p>` : ''}<div class="kv">${MFLD.filter(z => !skip.includes(z[0])).map(([k, n, t]) => `<div>${n}</div><div>${!v[k] ? '' : t === 'hide' ? `<span data-hide="${k}">•••••${esc(v[k].slice(-3))}</span> <button class="btn small ghost" data-see="${k}">看</button>` : esc(v[k]) + (k === 'due' && due ? `<b class="mno">${due}</b>` : '')}</div>`).join('')}</div>`;
     $('more').querySelectorAll('[data-see]').forEach(b => b.onclick = () => { $('more').querySelector(`[data-hide="${b.dataset.see}"]`).textContent = v[b.dataset.see]; b.remove(); });
-  }, e => { if ($('more')) $('more').innerHTML = `<div class="hint">其他資料沒抓到：${esc(errText(e))}</div>`; });
+  }, e => { if ($('bankBox')) $('bankBox').innerHTML = ''; if ($('more')) $('more').innerHTML = `<div class="hint">其他資料沒抓到：${esc(errText(e))}</div>`; });
 }
+// 銀行帳號：只有老闆拿得到。複製出去只有數字，貼到銀行 App 不會多東西
+const acctNo = a => String(a || '').replace(/\D/g, '');
+function bankBox(x) {
+  const e = $('bankBox'); if (!e || !MV) return;
+  e.innerHTML = MV.acct ? `<div class="bkb"><small>${esc(MV.bank || '銀行沒填')}</small><b>${esc(MV.acct)}</b><button class="btn small" id="bkCopy">複製帳號</button></div>` : '<div class="tel no">還沒有銀行帳號</div>';
+  if ($('bkCopy')) $('bkCopy').onclick = () => navigator.clipboard.writeText(acctNo(MV.acct)).then(() => toast(`複製好 ${x.name} 的帳號`), () => toast('這支手機不能自動複製，長按號碼選取'));
+}
+// 從員工人事管理表貼上：整張貼也可以，只拿姓名、銀行、帳號三欄，其他欄不看也不送
+function bankParse(t) {
+  const R = [[]]; let c = '', q = false;
+  for (let i = 0; i < t.length; i++) { const h = t[i]; if (q) { if (h === '"') { if (t[i + 1] === '"') { c += h; i++; } else q = false; } else c += h; } else if (h === '"' && !c) q = true; else if (h === '\t') { R[R.length - 1].push(c); c = ''; } else if (h === '\n') { R[R.length - 1].push(c.replace(/\r$/, '')); c = ''; R.push([]); } else c += h; }
+  R[R.length - 1].push(c.replace(/\r$/, ''));
+  const T = R.map(r => r.map(x => x.trim())), h = T.findIndex(r => r.includes('姓名') && r.some(x => /^(銀行)?帳號$/.test(x)));
+  if (h >= 0) { const H = T[h], n = H.indexOf('姓名'), a = H.findIndex(x => /^(銀行)?帳號$/.test(x)), b = H.indexOf('銀行'); return T.slice(h + 1).filter(r => r[n]).map(r => ({ n: r[n], b: b < 0 ? '' : r[b] || '', a: r[a] || '' })); }
+  const L = T.filter(r => r.some(Boolean)); if (L.length && L.every(r => r.length === 3 && /^[\u4e00-\u9fff]{2,4}$/.test(r[0]))) return L.map(r => ({ n: r[0], b: r[1], a: r[2] }));
+  return null;
+}
+const BKS = { new: ['原本沒有，會存進去', 1], same: ['跟現在一樣，不用改', 0], bank: ['帳號一樣，只改銀行', 1], zero: ['現在少了前面的 0，會補上', 1], diff: ['跟現在不一樣，會換成貼上的', 1], blank: ['檔案裡帳號是空白', 0], bad: ['帳號看起來不對，沒有存', 0], dup: ['同名有兩筆，沒有存', 0], no: ['App 裡沒有這個在職的人', 0] };
+function formBank() {
+  let P = null, V = null;
+  openPanel(`<div class="panel"><div class="sec"><span>貼上銀行帳號</span><button class="btn small ghost" data-act="close">關閉</button></div>
+    <ol class="stp"><li>電腦打開員工人事管理表的「員工資料」</li><li>點表格左上角的空格，整張選起來，按 Ctrl+C</li><li>點下面的格子，按 Ctrl+V</li></ol>
+    <textarea id="bkIn" rows="3" placeholder="貼在這裡"></textarea><div class="hint">只拿姓名、銀行、帳號，其他欄不會送出去。先給你看對到誰，按存才會存。</div><div class="err" id="fErr"></div><div id="bkOut"></div></div>`);
+  const show = () => {
+    const K = Object.keys(BKS), L = V.rows, chg = L.filter(x => BKS[x.st][1]), ac = a => { const d = String(a).replace(/[\s-]/g, ''); return /^\d{6,16}$/.test(d) ? d : a; };
+    $('bkOut').innerHTML = `<div class="sec" style="margin-top:14px"><span>${chg.length ? `會存 ${chg.length} 人` : '沒有要改的'}</span></div>` + K.map(k => { const G = L.filter(x => x.st === k); if (!G.length) return ''; if (k === 'no') return `<div class="mgp">${BKS[k][0]}（${G.length}）</div><p class="hint">${G.map(x => esc(x.n)).join('、')}</p>`; return `<div class="mgp">${BKS[k][0]}（${G.length}）</div>${k === 'same' ? `<p class="hint">${G.map(x => esc(x.n)).join('、')}</p>` : G.map(x => { const o = P.find(y => y.n.replace(/\s/g, '') === x.n) || {}; return `<div class="bkr"><span><b>${esc(x.n)}</b><small>${esc(x.s || '')}</small></span><span>${esc(o.b || '')}<br>${esc(ac(o.a || ''))}${x.old ? `<small>現在末三碼 ${esc(x.old)}</small>` : ''}</span></div>`; }).join('')}`; }).join('') + (chg.length ? '<button class="btn" id="bkSave">存起來</button>' : '') + (V.miss.length ? `<p class="hint">App 裡還沒有帳號的：${V.miss.map(esc).join('、')}</p>` : '');
+    if ($('bkSave')) $('bkSave').onclick = () => { const b = $('bkSave'); b.disabled = true; b.textContent = '存檔中…'; rpc('staff_bank_put', { p_token: ME.token, p_rows: P, p_save: true }).then(v => { $('bkOut').innerHTML = `<p class="lbl">存好 ${v.saved} 人的帳號。點員工名字就看得到，可以直接複製。</p>${v.miss.length ? `<p class="hint">還沒有帳號的：${v.miss.map(esc).join('、')}</p>` : ''}`; P = V = null; toast('存好了'); }, e => { b.disabled = false; b.textContent = '存起來'; $('fErr').textContent = errText(e); }); };
+  };
+  const take = t => {
+    $('bkIn').value = ''; $('bkOut').innerHTML = ''; P = bankParse(t); $('fErr').textContent = '';
+    if (!P || !P.length) { $('fErr').textContent = '找不到「姓名」和「帳號」。要連第一列的標題一起選，再貼一次。'; return; }
+    $('bkOut').innerHTML = '<p class="hint">比對中…</p>';
+    rpc('staff_bank_put', { p_token: ME.token, p_rows: P, p_save: false }).then(v => { V = v; if ($('bkOut')) show(); }, e => { $('bkOut').innerHTML = ''; $('fErr').textContent = errText(e); });
+  };
+  $('bkIn').addEventListener('paste', e => { const t = e.clipboardData && e.clipboardData.getData('text/plain'); if (t) { e.preventDefault(); take(t); } });
+  $('bkIn').addEventListener('input', () => { if ($('bkIn').value.includes('\n')) take($('bkIn').value); });
+}
+$('btnBank').onclick = formBank;
 const moreIn = ([k, n, t]) => { const v = MV[k] || ''; return `<div class="lbl">${n}</div>` + (Array.isArray(t) ? `<select data-mk="${k}"><option value=""></option>${[...new Set([...t, ...(v ? [v] : [])])].map(o => `<option${o === v ? ' selected' : ''}>${esc(o)}</option>`).join('')}</select>` : `<input data-mk="${k}" type="${t === 'date' || t === 'tel' ? t : 'text'}" autocomplete="off" value="${esc(t === 'hide' ? '' : v)}"${t === 'hide' && v ? ` placeholder="已經有了（末三碼 ${esc(v.slice(-3))}），要改才填"` : ''}>`); };
 function formMore(x) {
   if (!MV || MV.id !== x.id) { loadMore(x).then(() => { if (MV) formMore(x); }); return; }
@@ -938,14 +979,14 @@ function newDone() {
 function refreshAfterChange() { closePanel(); loadStaff(); }
 
 </script>
-<script src="kao.js?v=14"></script>
-<script src="lead.js?v=14"></script>
-<script src="rep.js?v=14"></script>
-<script src="job.js?v=14"></script>
-<script src="bonus.js?v=14"></script>
-<script src="shift.js?v=14"></script>
-<script src="leave.js?v=14"></script>
-<script src="exam.js?v=14"></script>
-<script src="home.js?v=14"></script>
+<script src="kao.js?v=15"></script>
+<script src="lead.js?v=15"></script>
+<script src="rep.js?v=15"></script>
+<script src="job.js?v=15"></script>
+<script src="bonus.js?v=15"></script>
+<script src="shift.js?v=15"></script>
+<script src="leave.js?v=15"></script>
+<script src="exam.js?v=15"></script>
+<script src="home.js?v=15"></script>
 </body>
 </html>
