@@ -5,6 +5,7 @@
  * App 會把老闆的登入 token 一起送過來，資料庫會檢查權限，程式裡不放任何金鑰。
  * 檔案抄本：每 10 分鐘看一次資料庫，有變的分頁才重寫。專用金鑰由這裡自己產生，只放在這個專案的指令碼屬性，只能讀抄本要的資料。
  * 員工紀錄：同一個時間去讀「員工表現追蹤」兩店的工作表現紀錄（每日回報、週報寫員工的部分），送進資料庫給打考核時看。只讀，不改那個檔案。
+ * 權限（appsscript.json 的 oauthScopes）：試算表、連外部網址、定時觸發、雲端硬碟只能讀。
  * 2027-01-02 版：沒寫名字、只寫一個字的支援班也會發布。改完要在 Apps Script 重新部署才會生效。
  */
 
@@ -229,6 +230,7 @@ function setup() {
   copyTrigger_();
   SpreadsheetApp.openById(SCHEDULE_SHEETS['熱河']).getName();
   recFile_();
+  DriveApp.getStorageUsed();   // 讓授權一次問完：舊公告的 PDF 要用（只能讀）
   Logger.log('設定好了，可以部署新版本');
 }
 
@@ -263,7 +265,17 @@ function copyNow_(token) {
     P.setProperty('REC_KEY', k2);
   }
   copyTrigger_();
-  return { ok: copyTick() };
+  var ok = copyTick();
+  try { annFiles_(token); } catch (err) { Logger.log('公告檔案：' + err); }
+  return { ok: ok };
+}
+
+/** 舊公告：資料庫列出還缺檔案的，把原本的 PDF 送進去。送過的不會再送。檔案代號在資料庫，不寫在這裡 */
+function annFiles_(token) {
+  (rpc_('ann_old_todo', { p_token: token }) || []).forEach(function (x) {
+    var b = DriveApp.getFileById(x.file).getBlob();
+    rpc_('ann_old_file', { p_token: token, p_id: x.id, p_mime: b.getContentType(), p_data: Utilities.base64Encode(b.getBytes()) });
+  });
 }
 
 function copyFile_() {
