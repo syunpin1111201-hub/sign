@@ -66,7 +66,7 @@ end $$;
 create or replace function public.record_sync(p_key text, p_from date, p_rows jsonb, p_error text default null) returns json language plpgsql security definer set search_path = public, extensions as $$
 begin
   if p_key is null or length(p_key) < 32 or not exists (select 1 from record_link where key_hash = encode(extensions.digest(p_key, 'sha256'), 'hex')) then raise exception 'forbidden'; end if;
-  if p_error is not null then update record_link set last_error = left(p_error, 200); return json_build_object('ok', true); end if;
+  if p_error is not null then update record_link set last_error = left(p_error, 200) where one; return json_build_object('ok', true); end if;
   return _records_put(p_from, p_rows);
 end $$;
 

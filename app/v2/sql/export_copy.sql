@@ -17,7 +17,7 @@ create or replace function public.export_key_set(p_token text, p_hash text)
 returns json language plpgsql security definer set search_path = public as $$
 begin
   perform _require_owner(p_token);
-  if p_hash is null then delete from export_link; return json_build_object('ok', true); end if;
+  if p_hash is null then delete from export_link where one; return json_build_object('ok', true); end if;
   if p_hash !~ '^[0-9a-f]{64}$' then raise exception 'key_invalid'; end if;
   insert into export_link(one, key_hash) values (true, p_hash)
   on conflict (one) do update set key_hash = excluded.key_hash, linked_at = now(), last_error = null;
@@ -114,6 +114,6 @@ begin
   perform _export_ok(p_key);
   if p_url is not null and p_url !~ '^https://docs\.google\.com/spreadsheets/d/[A-Za-z0-9_-]+/edit$' then raise exception 'url_invalid'; end if;
   update export_link set file_url = coalesce(p_url, file_url), last_error = left(p_error, 200),
-    last_at = case when p_error is null then now() else last_at end;
+    last_at = case when p_error is null then now() else last_at end where one;   -- API 這邊的資料庫不收沒有 where 的 update
   return true;
 end $$;
