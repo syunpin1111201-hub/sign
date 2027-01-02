@@ -14,6 +14,7 @@ create table if not exists public.review_item_def (
   guide jsonb not null default '{}'::jsonb
 );
 
+-- from_old＝從舊檔搬來的（2026 年 10、11 月）：整張只能看，不算待辦，簽名圖和現金簽收留在舊檔
 -- 儲備幹部：一般考核由老闆打，不出現在幹部的名單
 create table if not exists public.reserve_leads (employee_id text primary key references public.employees(id));
 
@@ -36,6 +37,7 @@ create table if not exists public.reviews (
   sign_id bigint,
   cash_at timestamptz,
   created_at timestamptz not null default now(),
+  from_old boolean not null default false,
   unique (period, employee_id),
   check (signed_at is null or asked_at is not null),
   check (cash_at is null or signed_at is not null)
@@ -85,8 +87,8 @@ end $$;
 create or replace function public._review_locked() returns trigger language plpgsql set search_path = public as $$
 begin
   if tg_table_name = 'reviews' then
-    if old.cash_at is not null then raise exception 'locked'; end if;
-  elsif exists (select 1 from reviews where id = (case when tg_op = 'INSERT' then new.review_id else old.review_id end) and cash_at is not null) then
+    if old.cash_at is not null or old.from_old then raise exception 'locked'; end if;
+  elsif exists (select 1 from reviews where id = (case when tg_op = 'INSERT' then new.review_id else old.review_id end) and (cash_at is not null or from_old)) then
     raise exception 'locked';
   end if;
   return case when tg_op = 'DELETE' then old else new end;
@@ -144,7 +146,7 @@ $$;
 create or replace function public._rev_json(p_id bigint) returns jsonb language sql stable security definer set search_path = public as $$
   select jsonb_build_object('id', r.id, 'period', r.period, 'employee_id', r.employee_id, 'name', e.name, 'store', r.store, 'category', r.category, 'kind', r.kind,
       'lead', l.name, 'lead_word', r.lead_word, 'word', r.owner_word, 'pay_note', r.pay_note, 'pay_set', r.pay is not null, 'ver', r.ver,
-      'submitted_at', r.submitted_at, 'asked_at', r.asked_at, 'signed_at', r.signed_at, 'cash_at', r.cash_at,
+      'submitted_at', r.submitted_at, 'asked_at', r.asked_at, 'signed_at', r.signed_at, 'cash_at', r.cash_at, 'from_old', r.from_old,
       'items', (select jsonb_agg(jsonb_build_object('i', i.item, 'name', d.name, 'cap', i.cap, 'a', i.lead_score, 'b', i.owner_score, 'an', i.lead_note, 'bn', i.owner_note) order by i.item)
         from review_items i join review_item_def d on d.item = i.item where i.review_id = r.id)) || _rev_sum(r.id)
   from reviews r join employees e on e.id = r.employee_id left join employees l on l.id = r.lead_id where r.id = p_id
@@ -212,7 +214,7 @@ begin
   perform _require_owner(p_token); perform _rev_from(p_period);
   return json_build_object(
     'people', (select coalesce(json_agg(x order by x.kind desc, x.store desc, x.id), '[]'::json) from (
-      select t.id, t.name, t.store, t.category, t.kind, r.submitted_at is not null as sent, r.asked_at is not null as asked, r.signed_at is not null as signed, r.cash_at is not null as cash,
+      select t.id, t.name, t.store, t.category, t.kind, r.submitted_at is not null as sent, r.asked_at is not null as asked, r.signed_at is not null as signed, r.cash_at is not null as cash, coalesce(r.from_old, false) as from_old,
         (select count(i.lead_score) from review_items i where i.review_id = r.id and i.item <= 10) as n, case when r.id is not null then _rev_sum(r.id) end as sum
       from (select * from _rev_targets(p_period, null)
         union select e.id, e.name, r2.store, r2.category, r2.kind from reviews r2 join employees e on e.id = r2.employee_id
