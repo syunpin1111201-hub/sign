@@ -91,8 +91,7 @@ begin
       from loans l where l.employee_id = e.id and l.status = '進行中'),
     'me', _my_shift_json(e.id, a, n),
     'slip', (select count(*) from receipts x where x.employee_id = e.id and x.place = '員工App' and x.voided_at is null and x.signed_at is null),
-    'rev', (select count(*) from reviews x where x.employee_id = e.id and x.asked_at is not null and x.signed_at is null)
-      + (select count(*) from lead_reviews x where x.employee_id = e.id and x.asked_at is not null and x.signed_at is null),
+    'rev', (select count(*) from lead_reviews x where x.employee_id = e.id and x.asked_at is not null and x.signed_at is null),   -- 只有幹部考核；一般員工和儲備的考核在老闆手機上簽
     'ann', (select count(*) from announcement_people p join announcements x on x.id = p.ann_id where p.employee_id = e.id and p.signed_at is null and x.voided_at is null and x.closed_at is null));
   if e.system_role in ('老闆','幹部') then
     r := r || jsonb_build_object('stores', (select jsonb_object_agg(s.code, jsonb_build_object(
@@ -106,8 +105,8 @@ begin
   end if;
   if e.system_role = '老闆' then
     r := r || jsonb_build_object(
-      'talk', (select count(*) from reviews x where x.submitted_at is not null and x.asked_at is null and not x.from_old),
-      'wsign', (select count(*) from reviews x where x.asked_at is not null and x.signed_at is null) + (select count(*) from lead_reviews x where x.asked_at is not null and x.signed_at is null),
+      'talk', (select count(*) from reviews x where x.submitted_at is not null and x.signed_at is null and not x.from_old),
+      'wsign', (select count(*) from lead_reviews x where x.asked_at is not null and x.signed_at is null),
       'anno', (select count(*) from announcement_people p join announcements x on x.id = p.ann_id join employees w on w.id = p.employee_id
         where p.signed_at is null and x.voided_at is null and x.closed_at is null and w.status <> '離職'),
       'loans', (select coalesce(jsonb_agg(jsonb_build_object('store', l.store, 'employee_id', l.employee_id, 'amount', l.amount, 'balance', l.balance, 'kind', l.kind,

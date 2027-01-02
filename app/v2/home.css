@@ -380,3 +380,37 @@ a.row{text-decoration:none;color:inherit}
 .rc>i{font-style:normal;font-size:12px;font-weight:700;border-radius:99px;padding:2px 8px;background:var(--sky);color:var(--deep);white-space:nowrap}.rc.b>i{background:#FBE3DD;color:#8E2A18}
 .rc b{white-space:nowrap}.rc em{display:block;font-style:normal;font-size:13px;color:var(--mute)}
 .rc summary{min-height:36px;line-height:36px;color:var(--blue);font-weight:700;cursor:pointer}.rc details p{margin:0 0 8px;font-size:13px;color:var(--mute)}
+/* 面談表：跟舊版同一張考核表，白底黑線，橫著滑 */
+#home.wide{max-width:1040px}
+.tke{display:flex;align-items:center;flex-wrap:wrap;gap:4px 16px}.tke b{font-size:20px}.tke small{color:var(--mute)}.tke button{margin-left:auto;min-height:44px;padding:0 18px;border-radius:99px;background:var(--yel);font-weight:700;font-size:16px}
+.ked .it.on{background:#FFF3C4;margin:0 -16px;padding-left:16px;padding-right:16px}.ked .sgl{margin:10px 0}
+.tkp{margin:14px -8px 0;padding:14px 10px 22px;background:#fff;color:#111;border-radius:12px;font-family:"PingFang TC","Microsoft JhengHei","Noto Sans TC",sans-serif}
+.fmw{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.fm{border-collapse:collapse;table-layout:fixed;width:100%;min-width:900px;line-height:1.45;-webkit-text-size-adjust:none;text-size-adjust:none}
+.fm td{padding:3px 5px;border:0;text-align:left;vertical-align:middle;word-break:break-word}.fm td.bd{border:1px solid #444}
+.fm .old{text-decoration:line-through;color:#999;font-weight:400}.fm .new,.fm .chg{color:#c00000;font-weight:700}.fm img{max-height:60px;max-width:100%}
+.fm .f0{text-align:center;font-size:12px;font-weight:700;background:#ededed}
+.fm .f1{text-align:center;font-size:12px}
+.fm .f2{text-align:center;font-size:21px;font-weight:700}
+.fm .f3{text-align:center;font-size:15px}
+.fm .f4{text-align:center;font-size:13px;color:#c00000}
+.fm .f5{text-align:center;font-size:20px;font-weight:700}
+.fm .f6{font-size:13px;font-weight:700;color:#c00000}
+.fm .f7{vertical-align:bottom;font-size:13px}
+.fm .f8{text-align:right;font-size:13px}
+.fm .f9{text-align:center;font-size:13px;font-weight:700}
+.fm .f10{vertical-align:top;font-size:11px;color:#c00000}
+.fm .f11{text-align:center;font-size:11px}
+.fm .f12{font-size:12px}
+.fm .f13{text-align:center;font-size:13px;font-weight:700;background:#ededed}
+.fm .f14{vertical-align:top;font-size:11px}
+.fm .f15{text-align:center;font-size:13px}
+.fm .f16{text-align:center;font-size:11px;font-weight:700;background:#ededed}
+.fm .f17{text-align:center;font-size:11px;background:#ededed}
+.fm .f18{text-align:center;font-size:12px;font-weight:700}
+.fm .f19{text-align:center;font-size:15px;font-weight:700}
+.fm .f20{text-align:center;font-size:12px;font-weight:700;color:#c00000}
+.fm .f21{vertical-align:top;font-size:12px}
+.fm .f22{font-size:11px}
+.fm .f23{font-size:12px;font-weight:700}
+.tks{margin-top:18px;padding-left:8px;border-left:4px solid #7a4e24;font-weight:700;font-size:16px}.tkb{margin-top:8px;padding:10px 12px;border:1px solid #444;font-size:15px}.tkb p{margin:0 0 6px}.tkb .sgl{font-size:15px;gap:8px 12px}

@@ -10,7 +10,7 @@ const freshK = () => ({ m: kTalk(), n: '', list: {}, one: null, d: null, cash: {
 let K = null, KL = null, KM = null;
 const KMSG = { changed: '分數剛剛又改過，已經換成最新的，再看一次', locked: '已經鎖住，不能再改', incomplete: '還有項目沒打分數', already_signed: '已經簽過了', not_found: '這張已經變動，請重新打開看看', sign_invalid: '請在框內簽名', not_signed: '考核還沒簽名', amount_invalid: '金額要大於 0', score_invalid: '分數不對，再選一次', period_invalid: '這個月還不能打' };
 const kErr = e => KMSG[e.code] || (e.code === 'forbidden' ? '登入過期了，請重新登入' : e.pg === 'PGRST202' ? '這個功能還沒接好，資料沒有存' : '沒有送出，網路不穩，再按一次就好');
-const kFin = x => x.b ?? x.a, kChg = (a, b, f2 = x => x) => a == null || a === b ? (b == null ? '—' : f2(b)) : `<s>${f2(a)}</s> <span class="nw">${f2(b)}</span>`;
+const kFin = x => x.b ?? x.a;
 const kSum = L => { const v = L.map(x => x[1]).filter(x => x != null); return { n: v.length, total: v.length === 11 ? Math.round(v.reduce((a, b) => a + b, 0) / 11 * 10) / 10 : null, auto: Math.round(L.reduce((t, [cap, s]) => t + cap * (s || 0) / 100, 0)) }; };
 const kGuide = g => { const k = Object.keys(g || {}).filter(x => g[x]).sort((a, b) => b - a); return k.length ? `<details class="gd2"><summary>給分標準</summary>${k.map(x => `<p><b>${x}</b>${esc(g[x])}</p>`).join('')}</details>` : ''; };
 const kNote = (k, v, p, l) => `<textarea class="nt" data-in="${k}" rows="${Math.min(6, Math.max(1, String(v || '').split('\n').reduce((t, x) => t + Math.max(1, Math.ceil(x.length / 18)), 0)))}" maxlength="1000" placeholder="${p}" aria-label="${esc(l)}紀錄">${esc(v || '')}</textarea>`;
@@ -27,22 +27,40 @@ const kRecAt = v => v.rec_at ? `<p class="fine">每日回報和週報更新到 $
 const kLoad = m => '<div class="body"><div class="box"><p class="fine" style="margin:0">' + m + '</p></div></div>';
 const kBad = r => `${r.soon ? '還沒接' : r.no ? '登入過期了，請重新登入' : '沒讀到'}，等一下再打開看看。`;
 
-// 一張考核表（看的）
-const kSheet = (r, recs) => {
-  const t0 = kSum(r.items.map(x => [x.cap, x.a ?? x.b])).total;
-  return `<div class="box"><div class="sum"><div class="pt">${r.total ?? '—'}</div><div><b>${esc(r.name)}</b><small>${r.store}・${r.category}${r.kind === '儲備' ? '・儲備' : ''}</small>${t0 != null && r.changed && t0 !== +r.total ? `<small>原本 <s>${t0}</s> 分</small>` : ''}<small>考核獎金 <span class="amt">${kChg(r.pay === r.auto ? null : r.auto, r.pay, f)}</span> 元${r.pay_note ? '（' + esc(r.pay_note) + '）' : ''}</small></div></div></div>
- <div class="box its">${r.items.map(x => `<div class="it"><b>${esc(x.name)}</b><span class="v">${kChg(x.a, kFin(x))}</span><span class="bar"><i style="width:${kFin(x) || 0}%"></i></span>${x.an ? `<small>${esc(x.an)}</small>` : ''}${x.bn ? `<small>可樂：${esc(x.bn)}</small>` : ''}${recs ? kRecs(recs, x.i) : ''}</div>`).join('')}</div>
- ${recs ? kRecAt(r) : ''}${r.lead_word ? `<div class="sec"><h2>${esc(r.lead || '幹部')}的話</h2></div><div class="box wd">${esc(r.lead_word)}</div>` : ''}`;
-};
-const kOldSg = r => r.signed_at ? `<div class="okd" style="margin-top:0">${ic('check')}<span>已簽名 ${when(r.signed_at).slice(0, 10)}</span></div><p class="fine">簽名圖在舊檔案。</p>` : '<p class="fine" style="margin:0">舊檔案裡這張沒有簽名。</p>';
-const kSigned = (r, S) => r.from_old ? kOldSg(r) : `<div class="okd">${ic('check').replace('class="ic"', 'class="ic" style="font-size:30px"')}<span>已簽名 ${when(r.signed_at)}</span></div>${S.img && S.img[r.id] ? `<img class="sgi" src="${esc(S.img[r.id])}" alt="簽名">` : ''}<div class="cs"><button data-k="img|${r.id}">${S.img && S.img[r.id] ? '收起簽名' : '看簽名'}</button></div>`;
-const kSign = (r, go, done) => openSign({ title: '考核簽名', sub: `${kMon(r.period)}考核・${kPd(r.period)}`, name: r.name, store: r.store, body: `<div class="sgl"><span>總分</span><b>${r.total}</b><span>考核獎金</span><b>${f(r.pay)} 元</b></div>`, say: '我已經和可樂逐項確認這個月的考核內容。', go, done, err: kErr });
+// 面談表：跟舊版同一張正式考核表。版面放在資料庫（公司文件），{{…}} 由這裡填
+const kRed = (a, b, t) => `<span class="chg"><s class="old">${a}</s> → <span class="new">${b}${t || ''}</span></span>`, kBr = t => esc(t).replace(/\n/g, '<br>');
+const kDay = d => d ? `${+d.slice(0, 4)}　年　${+d.slice(5, 7)}　月　${+d.slice(8, 10)}　日` : '年　　　　月　　　　日', kSl = d => String(d).slice(0, 10).replace(/-/g, '/');
+function kForm(r, draft) {
+  if (!r.form) return '<div class="ld">考核表的版面沒有讀到，回名單再打開一次。</div>';
+  const O = r.form.opts, full = r.category === '正職', cat = full ? '月薪' : '計時', E = r.from_old ? { code: r.facts.code, hire: r.facts.hire, reg: r.facts.reg, old: 1 } : r.facts || {}, lv = E.lv;
+  const y = +r.period.slice(0, 4), m = +r.period.slice(5), q = addMonths(r.period, -1), N = { on: '■', no: '□' }, ck = x => x ? N.on : N.no;
+  const unit = (v, n) => full ? `${ck(v)}每月□每小時${n}` : `□每月${ck(v)}每小時${n}`, blank = '□每月□每小時_________元', mon = (d, k) => { const a = addMonths(d.slice(0, 7), k); return `${+a.slice(0, 4)}年${+a.slice(5)}月`; };
+  const v = r.items.map(kFin), cnt = x => v.filter(z => z === x).length, all = r.total != null, sum = r.items.reduce((t, x) => t + x.cap, 0), stop = O.stop[r.category];
+  const C0 = r.cash_at ? r.cash.map(c => [c.title, c.amount]) : (draft || []).map(c => [c.t, c.a]), pick = k => C0.filter(c => c[0].includes(k)).reduce((t, c) => t + c[1], 0), known = !!(r.cash_at || draft);
+  const low = v.slice(6, 9).some(x => x != null && x <= O.low), few = all && r.pay <= stop, cup = pick('杯數獎金') || (known || low || few ? 0 : null), duty = pick('職務加給') || (known ? 0 : null);
+  const S = { title: full ? '八曜和茶正式員工考核表（正職）' : '八曜和茶正式計時員工考核表', y, m, span: `${kSl(q + '-21').replace('/0', '/')}～${kSl(r.period + '-20').replace('/0', '/')}`, store: esc(r.store), name: esc(r.name), code: esc(E.code),
+    rank: (w => `□儲備幹部<br>${full ? N.on : N.no}正式月薪夥伴${full ? ' ' + w : '___等'}<br>${full ? N.no : N.on}正式計時夥伴${full ? '___等' : ' ' + w}`)(lv == null ? '___等' : lv ? lv + '等' : '試用'),
+    hire: kDay(E.hire), reg: kDay(E.reg), regline: E.reg ? `轉正日期：${kSl(E.reg)}${E.next ? '　下次調薪日：' + kSl(E.next) : ''}` : E.old ? '' : '尚未轉正',
+    a1: ck(full && lv), a2: full && lv ? mon(E.reg, 17) : '___年___月', a3: ck(lv && E.next),
+    a4: full && lv && E.next ? `■正式月薪夥伴 ${lv} 等轉正式月薪夥伴 ${lv + 1} 等（預計升等日 ${kSl(E.next)}）<br>${mon(E.next, -1)}1日至15日可遞交申請進行評估(表2-1日期加11個月)` : '□正式月薪夥伴___等轉正式月薪夥伴___等<br>___年___月1日至15日可遞交申請進行評估(表2-1日期加11個月)',
+    a5: !full && lv && E.next ? `■正式計時夥伴 ${lv} 等轉正式計時夥伴 ${lv + 1} 等（預計升等日 ${kSl(E.next)}）　${mon(E.next, -1)}1日至15日可遞交申請` : '□正式計時夥伴___等轉正式計時夥伴___等',
+    a6: ck(lv === 0), a7: lv === 0 && E.hire ? (a => `${+a.slice(0, 4)}年${+a.slice(5, 7)}月${+E.hire.slice(8, 10)}日`)(addMonths(E.hire.slice(0, 7), 3)) : '＿＿＿年＿＿月＿＿日',
+    u0: ck(lv != null && !E.up), u1: ck(E.up), pay: E.pay ? unit(1, ` ${f(E.pay)} 元`) : blank, up: E.up ? '■升等（見上欄）<br>' : '', uf: E.up ? unit(1, ` ${f(E.pay)} 元`) : blank, ut: E.up ? unit(1, ` ${f(E.up)} 元`) : blank, ud: E.up ? ` ${+E.next.slice(0, 4)} 年 ${+E.next.slice(5, 7)} 月` : '___年___月',
+    total: all ? `合計 ${(+r.total).toFixed(1)} 分` : '合計＿＿分', low: all && r.total < O.pass ? `當月總考核評分未達${O.pass}分，應安排面談並填具「員工面談紀錄表」` : '', c100: cnt(100), c80: cnt(80), c60: cnt(60), c40: cnt(40), c20: cnt(20), c0: cnt(0),
+    base: E.pay ? unit(1, `共 ${f(E.pay)} 元`) : '□每月□每小時共＿＿＿＿＿＿＿＿元', p1: ck(all), full: f(sum), payx: !all ? '＿＿＿＿＿＿元' : (w => r.pay !== r.auto ? kRed(f(r.auto), f(r.pay), '元' + w) : f(r.pay) + '元' + w)(r.pay_note ? `（說明：${esc(r.pay_note)}）` : ''),
+    cu1: ck(cup > 0), cup: cup == null ? '＿＿＿＿＿＿＿＿' : f(cup), cy: +q.slice(0, 4) - 1911, cm: +q.slice(5), cd: new Date(Date.UTC(y, m - 1, 0)).getUTCDate(), cat: r.category, cupx: `${ck(cup > 0)}:共${cup > 0 ? f(cup) : '＿＿＿＿'}元<br>${ck(cup === 0)}:該月未核算杯數獎金`,
+    w1: ck(few && cup === 0), w2: ck(low && cup === 0), stop: f(stop), d1: ck(duty > 0), duty: duty == null ? '＿＿＿＿＿＿＿＿' : f(duty), lw: kBr(r.lead_word || ''), ow: kBr(r.word || ''), ln: esc(r.lead || (r.kind === '儲備' ? '老闆' : '')),
+    sg: r.signed_at ? r.img ? `<img src="${esc(r.img)}" alt="簽名">` : '✔ 已簽名' : '', sd: r.signed_at ? (t => `${+t.slice(0, 4)}年${+t.slice(5, 7)}月${+t.slice(8, 10)}日${r.from_old ? '' : ' ' + t.slice(11, 16)}`)(when(r.signed_at)) : '　　　年　　　月　　　日' };
+  const put = (t, o) => t.replace(/\{\{(\w+)\}\}/g, (_, k) => o[k] ?? '');
+  return '<div class="fmw">' + put(r.form.html.replace(/<!--r-->([\s\S]*?)<!--\/r-->/, (_, t) => r.items.map((x, n) => { const g = (r.defs.find(z => z.i === x.i) || {}).guide || {}, w = kFin(x);
+    return put(t, { i: esc(O.names[n]), g: Object.keys(g).filter(k => g[k]).sort((a, b) => b - a).map(k => `${k}分：${esc(g[k])}`).join('<br>'), o: [...r.defs.find(z => z.i === x.i).opts].sort((a, b) => b - a).join('／') + '分', s: w == null ? '評分：____' : x.a != null && x.b != null && x.a !== x.b ? kRed(x.a, x.b) : w, f: (x.an ? '<br>' + kBr(x.an) : '') + (x.bn ? '<br>老闆：' + kBr(x.bn) : ''), x: f(x.cap), p: w == null ? '應發：____元' : `應發：${f(Math.round(x.cap * w / 100))}元` }); }).join('')), S) + '</div>';
+}
 
 // 老闆
-const KST = r => r.from_old ? [r.signed ? '已簽名' : '沒簽名', 0] : r.cash ? ['已簽收', 0] : r.signed ? ['已簽名', 0] : r.asked ? ['等他簽名', 0] : r.sent || r.sum && r.sum.total != null ? ['還沒談', 1] : r.n ? [`打到 ${r.n}／10`, 0] : ['還沒打', 0];
+const KST = r => r.from_old ? [r.signed ? '已簽名' : '沒簽名', 0] : r.cash ? ['已簽收', 0] : r.signed ? ['已簽名', 0] : r.asked ? ['要重簽', 1] : r.sent || r.sum && r.sum.total != null ? ['還沒談', 1] : r.n ? [`打到 ${r.n}／10`, 0] : ['還沒打', 0];
 const kGet = p => call('review_list', { p_period: p }).then(r => { K.list[p] = r; });
 const loadKao = () => Promise.all([...new Set([K.m, kNow()])].map(kGet)).then(() => { if (PAGE === 'kao' && !SIGN && !K.d) { keep(); draw(1); } });
-const openOne = (id, p) => { K.n = id; K.m = p; K.one = null; K.d = null; K.cash = {}; K.img = {}; draw(); scrollTo(0, 0); return call('review_get', { p_period: p, p_employee: id }).then(r => { K.one = r; if (r.v && !r.v.ver && r.v.kind === '儲備') kEdit(80); if (PAGE === 'kao' && !SIGN) draw(1); }); };
+const openOne = (id, p) => { K.n = id; K.m = p; K.one = null; K.d = null; K.cash = {}; K.cf = 0; K.ink = {}; draw(); scrollTo(0, 0); return call('review_get', { p_period: p, p_employee: id }).then(r => { K.one = r; if (r.v && !r.v.ver && r.v.kind === '儲備') kEdit(80); if (PAGE === 'kao' && !SIGN) draw(1); }); };
 const kEdit = def => { const r = K.one.v; K.d = { s: Object.fromEntries(r.items.map(x => [x.i, kFin(x) ?? def ?? null])), n: Object.fromEntries(r.items.map(x => [x.i, x.bn || ''])), pay: r.pay_set ? String(r.pay) : '', pn: r.pay_note || '', word: r.word || '' }; };
 function pageKao() {
   if (VIEW === '幹部') return pageLead();
@@ -60,26 +78,36 @@ function pageKao() {
  ${live ? `<div class="sec"><h2>我要打的</h2><span>${kMon(now)}期，${+now.slice(5)}/18 開始</span></div><div class="list">${R.map(x => rw(x, now)).join('')}<button class="row" data-go="kaolead"><span class="dot" style="--c:${C.blue}">${ic('star')}</span><span><b>幹部考核</b><small>${kMon(now < L0 ? L0 : now)}期，打完談完他們才看得到</small></span><span class="go">${ic('go')}</span></button></div>
  <div class="sec"><h2>幹部打到哪</h2><span>${kMon(now)}期，${+now.slice(5)}/23 前</span></div><div class="prog">${STORES.map(s => { const a = A.filter(x => x.store === s), k = a.filter(x => x.sent || x.asked).length; return `<span style="display:block"><span>${s}<em style="font-style:normal">${k}／${a.length} 位</em></span><span class="bar"><i style="width:${a.length ? Math.round(k / a.length * 100) : 0}%"></i></span></span>`; }).join('')}</div>` : ''}</div>`;
 }
-const CASH = ['杯數獎金', '紅榜獎金', '拜訪獎金', '國定假日獎金', '職務加給', '其他獎金'];
+const CASH = ['杯數獎金', '紅榜獎金', '拜訪獎金', '職務加給', '其他獎金', '國定假日獎金', '茶譜獎金'];
+const kTot = L => L.reduce((t, c) => t + c[1], 0);
 function kOne() {
-  const H = t => `<div class="kh"><button class="bk" data-k="list">‹ 回名單</button><h2>${t}</h2><p>${kMon(K.m)}考核・${kPd(K.m)}</p></div>`;
-  if (!K.one) return H('考核') + kLoad('載入中…'); if (!K.one.v) return H('考核') + kLoad(kBad(K.one));
-  const r = K.one.v, d = K.d, T = H(esc(r.name));
-  if (d) {
-    const q = kSum(r.items.map(x => [x.cap, d.s[x.i]]));
-    return T + `<div class="body"><div class="box"><div class="sum"><div class="pt">${q.total ?? q.n + '/11'}</div><div><b>${esc(r.name)}</b><small>${r.store}・${r.category}</small><small>照分數是 <span class="amt">${f(q.auto)}</span> 元</small></div></div></div>
-  <div class="box its">${r.items.map(x => { const v = d.s[x.i], g = r.defs.find(z => z.i === x.i); return `<div class="it"><b>${esc(x.name)}</b><div class="pm"><button data-k="pm|${x.i}|-1" aria-label="${esc(x.name)}減分">−</button><span class="v">${kChg(x.a, v)}</span><button data-k="pm|${x.i}|1" aria-label="${esc(x.name)}加分">＋</button></div>${x.an ? `<small>${esc(x.an)}</small>` : ''}${kRecs(r.records, x.i)}${kNote('k_n' + x.i, d.n[x.i], '要補一句就寫這裡', x.name)}${kGuide(g && g.guide)}</div>`; }).join('')}</div>${kRecAt(r)}
-  <div class="box">${inp('k_pay', '實發考核獎金', d.pay, `inputmode="numeric" placeholder="不填就照分數：${f(q.auto)}"`)}${inp('k_pn', '跟分數不一樣的原因', d.pn, 'maxlength="200" placeholder="例：依出勤比例發放"', 1)}<label class="fl">寫給他的話<textarea data-in="k_word" maxlength="1000">${esc(d.word)}</textarea></label><div class="err" id="kErr"></div>${r.signed_at ? '<p class="fine">他已經簽過名，有改的話要重新簽。</p>' : ''}<button class="cta" data-k="save"${busy ? ' disabled' : ''}>${busy ? '存檔中…' : '儲存'}</button><button class="cta g" data-k="noedit">不改了</button></div></div>`;
-  }
-  const low = r.items.some(x => x.i >= 7 && x.i <= 9 && kFin(x) != null && kFin(x) <= 20), full = r.total != null, other = kRecs(r.records, null);
-  return T + `<div class="body">${kSheet(r, r.records)}${other ? `<div class="sec"><h2>其他紀錄</h2></div><div class="box its"><div class="it">${other}</div></div>` : ''}
- ${r.from_old ? '<p class="fine">從舊檔案搬過來的，只能看。</p>' : r.cash_at ? '<p class="fine">獎金已經簽收，整張鎖住不能改。</p>' : `<button class="cta g" data-k="edit">${r.n ? '改分數、實發、寫給他的話' : '打分數'}</button>`}
- <div class="sec"><h2>寫給他的話</h2></div><div class="box wd">${r.word ? esc(r.word) : '<span class="fine">還沒寫。</span>'}</div>
- <div class="sec"><h2>考核簽名</h2><span>${r.signed_at ? '已簽名' : r.from_old ? '' : r.asked_at ? '等他簽名' : '還沒談'}</span></div><div class="box">${r.signed_at || r.from_old ? kSigned(r, K) : r.asked_at ? `<p style="margin:0">已經在他的 App 裡等他簽。他沒帶手機的話，也可以直接在這裡簽。</p><button class="cta" data-k="here">在這支手機簽</button>` : full ? `<p style="margin:0">談完按一下，他自己的 App 就看得到分數，也可以簽名。按之前他什麼都看不到。</p><button class="cta" data-k="ask"${busy ? ' disabled' : ''}>談完了，請他簽名</button>` : `<p class="fine" style="margin:0">十一項都有分數才能請他簽名，現在有 ${r.n} 項。${r.kind === '員工' && !r.submitted_at ? '幹部還沒送出。' : ''}</p>`}</div>
- ${r.from_old ? '' : `<div class="sec"><h2>現金獎金簽收</h2><span>只在你這邊簽</span></div><div class="box">${r.cash_at ? `${r.cash.map(c => `<div class="ln"><span>${esc(c.title)}</span><b class="amt">${f(c.amount)}</b></div>`).join('') || '<p class="fine" style="margin:0">這個月沒有現金獎金。</p>'}<div class="okd">${ic('check')}<span>${r.cash.length ? '已簽收 ' : '已結束 '}${when(r.cash_at)}</span></div>` : !r.signed_at ? '<p class="fine" style="margin:0">考核先簽名，才能簽收獎金。考核獎金隨薪資發，不在這裡簽。</p>' : `${low ? '<p class="fine" style="margin-top:0">三站技能有一項在 20 分以下，這個月不發杯數獎金。</p>' : ''}<div class="csh">${CASH.map((c, i) => `<label><span>${c}</span><input data-in="k_c${i}" value="${esc(low && !i ? '' : K.cash[i] || '')}" inputmode="numeric" placeholder="0"${low && !i ? ' disabled' : ''}></label>`).join('')}</div><p class="fine">金額照你算好的填，新版還沒有自動帶。</p><div class="err" id="kErr"></div><button class="cta" data-k="cash">拿給他簽收</button><button class="cta g" data-k="nocash">這個月沒有現金獎金</button>`}</div>`}</div>`;
+  const H = (t, x) => `<div class="kh"><button class="bk" data-k="list">‹ 回名單</button><h2>${t}</h2><p>${x || ''}${kMon(K.m)}考核・${kPd(K.m)}</p></div>`;
+  if (!K.one) return H('面談') + kLoad('載入考核表…'); if (!K.one.v) return H('面談') + kLoad(kBad(K.one));
+  const r = K.one.v, d = K.d, lock = r.from_old || r.cash_at, all = r.total != null, sc = (t, x) => `<div class="tks">${t}</div><div class="tkb">${x}</div>`;
+  const pad = (k, t) => `<canvas class="pad" id="kPad${k}"></canvas><div class="two2"><button class="cta g" data-k="clr|${k}">重寫</button><button class="cta" data-k="${k === 1 ? 'sign1' : 'sign2'}"${busy ? ' disabled' : ''}>${t}</button></div>`, done = (img, t) => `${img ? `<img class="sgi" src="${esc(img)}" alt="簽名">` : ''}<p class="fine">${t}</p>`;
+  const top = d ? kEd(r, d) : `<div class="box tke"><span>總分 <b>${all ? r.total : r.n + '／11 項'}</b></span><span>考核獎金 <b>${f(r.pay)}</b></span>${lock ? `<small>${r.from_old ? '舊檔案搬來的，只能看' : '獎金已簽收，不能改分數'}</small>` : `<button data-k="edit">${r.n ? '改分數' : '打分數'}</button>`}</div>`;
+  const s1 = sc('被考核者簽名確認', `<p>本人已與考核人員逐項確認本月考核內容。</p>${r.from_old ? done('', r.signed_at ? `已簽名 ${when(r.signed_at).slice(0, 10)}，簽名圖在舊檔案。` : '舊檔案裡這張沒有簽名。') : r.signed_at ? done(r.img, `簽名時間：${when(r.signed_at)}`) : d ? '<p class="fine">分數還在改，存好才能簽。</p>' : all ? pad(1, '確認簽名') : `<p class="fine">十一項都有分數才能簽，現在有 ${r.n} 項。${r.kind === '員工' && !r.submitted_at ? '幹部還沒送出。' : ''}</p>`}`);
+  const L = r.cash_at ? r.cash.map(c => [c.title, c.amount]) : (r.cash_draft || []).map(c => [c.t, c.a]), low = r.items.some(x => x.i >= 7 && x.i <= 9 && kFin(x) != null && kFin(x) <= 20), ask = !r.cash_at && (K.cf || !r.cash_draft);
+  const sheet = `<div class="sgl">${L.map(c => `<span>${esc(c[0])}</span><b>${f(c[1])}</b>`).join('')}<span><b>合計</b></span><b class="tt">${f(kTot(L))}</b></div><p>本人已領取上述獎金，共新台幣 <b>${f(kTot(L))}</b> 元。</p><p class="fine">※ 考核獎金 ${f(r.pay)} 元隨薪資發放，不在此簽收。</p>`;
+  const s2 = r.from_old ? '' : sc('獎金簽收單（當日現金發放）', ask ? `${low ? '<p class="fine">三站技能有一項在 20 分以下，這個月不發杯數獎金。</p>' : ''}<div class="csh">${CASH.map((c, i) => `<label><span>${c}</span><input data-in="k_c${i}" value="${esc(low && !i ? '' : K.cash[i] || '')}" inputmode="numeric" placeholder="0"${low && !i ? ' disabled' : ''}></label>`).join('')}</div><p class="fine">金額照你算好的填，新版還沒有自動帶。</p><div class="err" id="kErr"></div><button class="cta" data-k="cash"${busy || !r.id ? ' disabled' : ''}>金額填好了</button><button class="cta g" data-k="nocash"${busy || !r.id ? ' disabled' : ''}>這個月沒有現金獎金</button>`
+    : r.cash_at ? L.length ? sheet + done(r.cash_img, `簽收時間：${when(r.cash_at)}`) : `<p>這個月沒有現金獎金，不用簽收。</p><p class="fine">已結束 ${when(r.cash_at)}</p>`
+    : (L.length ? sheet : '<p>這個月沒有現金獎金，不用簽收。</p>') + (!r.signed_at ? '<p class="fine">上面的考核先簽名，才能簽收。</p>' : L.length ? pad(2, '確認簽收') : `<button class="cta" data-k="end"${busy ? ' disabled' : ''}>結束，這張鎖住</button>`) + '<button class="cta g" data-k="recash">改金額</button>');
+  return H(esc(r.name) + ' 面談', r.store + '・') + `<div class="body">${top}${r.from_old ? '<p class="fine">等級、薪資、升等和杯數獎金這幾欄還在舊檔案，這裡先空白。</p>' : ''}<div class="tkp">${kForm(r, r.cash_draft)}${s1}${s2}</div></div>`;
+}
+// 改分數：只有老闆。平常收起來，面談時員工看到的只有下面那張表
+const kEd = (r, d) => {
+  const q = kSum(r.items.map(x => [x.cap, d.s[x.i]])), ch = r.items.filter(x => d.s[x.i] !== (kFin(x) ?? null)).length, other = kRecs(r.records, null), cut = h => h && `<details class="gd2"><summary>看紀錄</summary>${h}</details>`;
+  return `<div class="box its ked"><div class="sgl"><span><b>改分數</b><small>改了 ${ch} 項，總分 ${q.total ?? q.n + '／11 項'}</small></span><b>${f(q.auto)} 元</b></div>${r.items.map(x => { const v = d.s[x.i], g = r.defs.find(z => z.i === x.i); return `<div class="it${v !== (kFin(x) ?? null) ? ' on' : ''}"><b>${esc(x.name)}</b><div class="pm"><button data-k="pm|${x.i}|-1" aria-label="${esc(x.name)}減分">−</button><span class="v">${v ?? '—'}</span><button data-k="pm|${x.i}|1" aria-label="${esc(x.name)}加分">＋</button></div>${v !== (kFin(x) ?? null) && kFin(x) != null ? `<small>原本 ${kFin(x)}</small>` : ''}${kNote('k_n' + x.i, d.n[x.i], '要寫在表上的話', x.name)}${cut(kRecs(r.records, x.i))}${kGuide(g && g.guide)}</div>`; }).join('')}${other ? `<div class="it">${cut(other).replace('看紀錄', '看其他紀錄')}</div>` : ''}</div>
+  <div class="box">${inp('k_pay', '實發考核獎金', d.pay, `inputmode="numeric" placeholder="不填就照分數：${f(q.auto)}"`)}${inp('k_pn', '跟分數不一樣的原因', d.pn, 'maxlength="200" placeholder="例：依出勤比例發放"', 1)}<label class="fl">部門主管評語<textarea data-in="k_word" maxlength="1000">${esc(d.word)}</textarea></label><div class="err" id="kErr"></div>${r.signed_at ? '<p class="fine">他已經簽過名，有改的話要重新簽。</p>' : ''}<button class="cta" data-k="save"${busy ? ' disabled' : ''}>${busy ? '存檔中…' : '儲存'}</button><button class="cta g" data-k="noedit">不改了</button></div>`;
+};
+// 畫完之後：面談表在電腦上放寬，簽名板接上去
+function kaoAfter() {
+  $('home').classList.toggle('wide', PAGE === 'kao' && VIEW === '老闆' && !!(K && K.n));
+  if (PAGE !== 'kao' || !K || !K.n) return;
+  K.ink = {}; [1, 2].forEach(k => { const cv = $('kPad' + k); if (cv) K.ink[k] = padOn(cv); });
 }
 const kFix = e => { busy = false; const m = kErr(e); if (e.code === 'changed') { K.d = null; openOne(K.n, K.m); toast(m); return; } draw(1); const z = $('kErr'); if (z) z.textContent = m; else toast(m); };
-const kRe = () => { D.at = 0; return openOne(K.n, K.m); };
+const kRe = () => { D.at = 0; const id = K.n, p = K.m; return call('review_get', { p_period: p, p_employee: id }).then(r => { if (K.n !== id || K.m !== p) return; K.one = r; K.cf = 0; if (PAGE === 'kao') draw(1); }); };
 
 // 幹部打分：點一下就存，送出前都可以改
 const loadLead = () => call('review_lead_load', { p_store: myStore(), p_period: KL.p }).then(r => { KL.r = r; if (r.v) { const P = r.v.people; if (!P.some(x => x.id === KL.n)) KL.n = (P.find(x => !x.sent) || P[0] || {}).id || ''; } if (PAGE === 'kao' && !SIGN) { keep(); draw(1); } });
@@ -103,18 +131,15 @@ const leadP = () => KL.r.v.people.find(y => y.id === KL.n);
 const PREV = () => { if (isOwner() && VIEW !== '老闆') { toast('這是看排版，不會存'); return 1; } return 0; };
 const leadSet = (x, i) => rpc('review_lead_set', { p_token: ME.token, p_period: KL.p, p_employee: x.id, p_item: i, p_score: (x.s || {})[i] ?? null, p_note: (x.n || {})[i] || null });
 
-// 本人：談完才會出現
-const loadKM = () => Promise.all([call('review_my'), ME.role === '幹部' ? call('lead_rev_my') : { v: [] }]).then(([r, l]) => { LM = { v: l.v || [], img: {} }; KM = { ...(r.v && !l.v && !l.soon ? l : r), img: {}, p: KM && KM.p || '' }; if (PAGE === 'kaomy' && !SIGN) draw(1); });
+// 幹部自己的幹部考核。一般員工和儲備的考核是面對面談、在老闆手機上簽，員工 App 沒有這一頁
+const loadKM = () => call('lead_rev_my').then(l => { LM = { v: l.v || [], img: {} }; KM = { ...l, p: KM && KM.p || '' }; if (PAGE === 'kaomy' && !SIGN) draw(1); });
 function pageKaoMy() {
-  const H = (x) => asView() + head('我的考核', `${x ? x + '，' : ''}只有你和可樂看得到`);
+  const H = (x) => asView() + head('我的幹部考核', `${x ? x + '，' : ''}只有你和可樂看得到`);
   if (!KM) return H() + kLoad('載入中…'); if (!KM.v) return H() + kLoad(kBad(KM));
-  const L = [...LM.v.map(x => ({ key: 'l' + x.period, l: 1, x })), ...KM.v.map(x => ({ key: x.period, x }))].sort((a, b) => a.x.period < b.x.period ? 1 : a.x.period > b.x.period ? -1 : 0);
+  const L = [...LM.v].sort((a, b) => a.period < b.period ? 1 : -1);
   if (!L.length) return H() + kLoad('可樂跟你談完之後，分數會出現在這裡。以前的先看舊版。');
-  const q = L.find(y => y.key === KM.p) || L.find(y => !y.x.signed_at && !y.x.from_old) || L[0], r = q.x, both = LM.v.length && KM.v.length;
-  const top = H(`${kMon(r.period)}・${kPd(r.period)}`) + `<div class="body"><div class="jump">${L.map(y => `<button data-k="my|${y.key}" aria-pressed="${y === q}">${kMon(y.x.period)}${both ? y.l ? ' 幹部' : ' 一般' : ''}</button>`).join('')}</div>`;
-  if (q.l) return top + `${lSee(r)}<div class="sec"><h2>考核簽名</h2><span>${r.signed_at ? '已簽名' : '還沒簽'}</span></div><div class="box">${r.signed_at ? lSigned(r, LM) : `<p style="margin:0">看過沒問題再簽。有問題先不要簽，跟可樂說。</p><button class="cta" data-l="sign|${r.id}">簽名</button>`}</div></div>`;
-  return top + `${kSheet(r)}
- ${r.word ? `<div class="sec"><h2>可樂寫給你的話</h2></div><div class="box wd">${esc(r.word)}</div>` : ''}<div class="sec"><h2>考核簽名</h2><span>${r.signed_at ? '已簽名' : '還沒簽'}</span></div><div class="box">${r.signed_at ? kSigned(r, KM) : '<p style="margin:0">看過沒問題再簽。有問題先不要簽，跟可樂說。</p><button class="cta" data-k="sign">簽名</button>'}</div></div>`;
+  const r = L.find(x => x.period === KM.p) || L.find(x => !x.signed_at) || L[0];
+  return H(`${kMon(r.period)}・${kPd(r.period)}`) + `<div class="body"><div class="jump">${L.map(x => `<button data-k="my|${x.period}" aria-pressed="${x === r}">${kMon(x.period)}</button>`).join('')}</div>${lSee(r)}<div class="sec"><h2>考核簽名</h2><span>${r.signed_at ? '已簽名' : '還沒簽'}</span></div><div class="box">${r.signed_at ? lSigned(r, LM) : `<p style="margin:0">看過沒問題再簽。有問題先不要簽，跟可樂說。</p><button class="cta" data-l="sign|${r.id}">簽名</button>`}</div></div>`;
 }
 function kaoKeep(k, v) {
   if (k[0] === 'n' && K && K.d) K.d.n[k.slice(1)] = v; else if (k[0] === 'c') { if (K) K.cash[k.slice(1)] = v; }
@@ -132,6 +157,7 @@ function kaoClick(c, b) {
   if (a === 'one') return openOne(x, y);
   if (a === 'list') { if (K.d && !confirm('改到一半還沒存，要離開嗎？')) return; K.n = ''; K.one = K.d = null; draw(); scrollTo(0, 0); return loadKao(); }
   if (a === 'edit') { kEdit(); draw(); scrollTo(0, 0); return; }
+  if (a === 'clr') { const z = K.ink[x]; if (z) z.clear(); return; }
   if (a === 'noedit') { K.d = null; if (!K.one.v.ver) K.n = ''; draw(); scrollTo(0, 0); return; }
   if (a === 'pm') { const O = [...K.one.v.defs.find(z => z.i === +x).opts].sort((p, q) => p - q), v = K.d.s[x], i = v == null ? O.indexOf(80) : Math.min(O.length - 1, Math.max(0, O.indexOf(v) + +y)); K.d.s[x] = O[i]; draw(1); return; }
   if (a === 'save') {
@@ -143,16 +169,20 @@ function kaoClick(c, b) {
       .then(v => { busy = false; K.one = { v }; K.d = null; D.at = 0; toast(r.signed_at && !v.signed_at ? '存好了，要請他重新簽名' : '存好了'); draw(); scrollTo(0, 0); }, kFix);
     return;
   }
-  if (a === 'ask') { busy = true; draw(1); rpc('review_ask', { p_token: ME.token, p_id: K.one.v.id, p_ver: K.one.v.ver }).then(() => { busy = false; toast('他的 App 看得到了'); kRe(); }, kFix); return; }
-  if (a === 'here') { const r = K.one.v; return kSign(r, img => rpc('review_sign_here', { p_token: ME.token, p_id: r.id, p_ver: r.ver, p_image: img }), kRe); }
-  if (a === 'cash') {
-    const r = K.one.v, R = CASH.map((t, i) => ({ title: t, amount: String(K.cash[i] || '').replace(/[,\s]/g, '') })).filter(z => z.amount !== '' && z.amount !== '0').map(z => ({ ...z, amount: Number(z.amount) }));
-    if (!R.length) { $('kErr').textContent = '先填金額；沒有的話按「這個月沒有現金獎金」'; return; }
-    if (R.some(z => !(Number.isInteger(z.amount) && z.amount > 0 && z.amount <= 1e6))) { $('kErr').textContent = '金額請填整數'; return; }
-    return openSign({ name: r.name, store: r.store, rows: R.map(z => ({ ...z, note: '' })), go: img => rpc('review_cash', { p_token: ME.token, p_id: r.id, p_rows: R.map(z => ({ t: `${kMon(r.period)}${z.title}`, a: z.amount })), p_image: img }), done: kRe, err: kErr });
+  const go = (fn, args, t) => { busy = true; const B = document.querySelectorAll('.tkp .cta'); B.forEach(z => { z.disabled = true; }); return rpc(fn, { p_token: ME.token, p_id: K.one.v.id, ...args }).then(() => { busy = false; toast(t); kRe(); }, kFix); };
+  if (a === 'sign1' || a === 'sign2') {
+    const r = K.one.v, z = K.ink[a === 'sign1' ? 1 : 2]; if (!z || z.ink < 30) { toast('請先簽名'); return; }
+    if (!confirm(a === 'sign1' ? '確認考核內容並簽名？' : '確認已領取獎金並簽收？簽收後這張就鎖住，不能再改。')) return;
+    return a === 'sign1' ? go('review_sign_here', { p_ver: r.ver, p_image: z.png() }, '簽好了') : go('review_cash', { p_rows: r.cash_draft, p_image: z.png() }, '簽收好了');
   }
-  if (a === 'nocash') { if (!confirm('這個月沒有現金獎金？按確定之後，這張考核會鎖住不能再改。')) return; b.disabled = true; rpc('review_cash', { p_token: ME.token, p_id: K.one.v.id, p_rows: [], p_image: null }).then(() => { toast('鎖住了'); kRe(); }, kFix); return; }
-  if (a === 'img') { const S = PAGE === 'kao' ? K : KM; S.img = S.img || {}; if (S.img[x]) { delete S.img[x]; draw(1); return; } b.disabled = true; call('review_image', { p_id: +x }).then(r => { if (r.v && /^data:image\/png;base64,/.test(r.v)) S.img[x] = r.v; else toast('沒讀到，再按一次'); draw(1); }); return; }
+  if (a === 'cash' || a === 'nocash') {
+    const r = K.one.v, R = a === 'nocash' ? [] : CASH.map((t, i) => ({ t: kMon(r.period) + t, a: String(K.cash[i] || '').replace(/[,\s]/g, '') })).filter(z => z.a !== '' && z.a !== '0').map(z => ({ ...z, a: Number(z.a) }));
+    if (a === 'cash' && !R.length) { $('kErr').textContent = '先填金額；沒有的話按「這個月沒有現金獎金」'; return; }
+    if (R.some(z => !(Number.isInteger(z.a) && z.a > 0 && z.a <= 1e6))) { $('kErr').textContent = '金額請填整數'; return; }
+    busy = true; draw(1); return rpc('review_cash_set', { p_token: ME.token, p_id: r.id, p_rows: R }).then(() => { busy = false; r.cash_draft = R; K.cf = 0; draw(1); }, kFix);
+  }
+  if (a === 'recash') { const r = K.one.v; K.cash = {}; (r.cash_draft || []).forEach(c => { const i = CASH.findIndex(t => c.t.endsWith(t)); if (i >= 0) K.cash[i] = String(c.a); }); K.cf = 1; draw(1); return; }
+  if (a === 'end') { if (!confirm('按確定之後，這張考核會鎖住不能再改。')) return; return go('review_cash', { p_rows: [], p_image: null }, '鎖住了'); }
   if (a === 'lm') { KL = { p: x, n: '', r: null }; draw(); return loadLead(); }
   if (a === 'lp') { KL.n = x; draw(); scrollTo(0, 0); return; }
   if (a === 'sc') { if (PREV()) return; const p = leadP(), i = +x, was = (p.s || {})[i]; p.s = p.s || {}; p.s[i] = +y; draw(1); leadSet(p, i).catch(e => { if (was == null) delete p.s[i]; else p.s[i] = was; draw(1); toast('這項沒有存到：' + kErr(e)); }); return; }
@@ -163,7 +193,6 @@ function kaoClick(c, b) {
     return;
   }
   if (a === 'my') { KM.p = x; draw(1); return; }
-  if (a === 'sign') { const r = KM.v.find(z => z.period === KM.p) || KM.v.find(z => !z.signed_at && !z.from_old) || KM.v[0]; return kSign(r, img => rpc('review_sign', { p_token: ME.token, p_id: r.id, p_ver: r.ver, p_image: img }).catch(e => { if (e.code === 'changed') loadKM(); throw e; }), () => { D.at = 0; loadKM(); }); }
 }
 
 // ---------- 公告 ----------

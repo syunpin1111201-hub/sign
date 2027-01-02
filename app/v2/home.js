@@ -90,7 +90,7 @@ function loadHome() {
     }
     D = L;
     const el = document.activeElement;
-    if (!SIGN && !(el && el.closest && el.closest('#ap') && /INPUT|SELECT|TEXTAREA/.test(el.tagName))) { keep(); draw(1); }
+    if (!SIGN && !(el && el.closest && el.closest('#ap') && /INPUT|SELECT|TEXTAREA/.test(el.tagName)) && !(PAGE === 'kao' && K && K.n)) { keep(); draw(1); }
   });
 }
 
@@ -203,7 +203,7 @@ function homeBoss() {
     const wait = L.filter(x => x.signed && !x.paid), cnt = k => wait.filter(x => x.store === k).length;
     if (wait.length) rows.push(row('coin', 'tea', '借支簽好了', per(0, k => cnt(k) ? `${k} ${cnt(k)} 筆` : '') + '，等你確認匯款', wait.length + ' 筆', 'loan', 1));
   }
-  if (D.talk) rows.push(row('star', 'blue', '考核還沒談', '幹部打好了，談完請他簽名', D.talk + ' 位', 'kao', 1));
+  if (D.talk) rows.push(row('star', 'blue', '考核還沒談', '幹部打好了，談完在你手機簽', D.talk + ' 位', 'kao', 1));
   if (D.slips) rows.push(row('slip', 'yam', '簽收單還沒簽', '要當面簽的，點進去選人', D.slips + ' 張', 'slip', 1));
   if (R) { const n = STORES.map(k => (R[k] || []).length); if (n[0] + n[1]) rows.push(row('door', 'pink', '離職還沒辦完', per(0, (k, i) => n[i] ? `${k} ${n[i]} 位` : '') + '，離職單或制服還沒好', n[0] + n[1] + ' 位', 'res')); }
   if (T.v) T.v.filter(t => !t.done && todoDays(t) <= 1).forEach(t => rows.push(row('note', 'red', esc(t.title), esc(t.note || '每月待辦'), todoWhen(t), 'todo', todoDays(t) <= 0)));
@@ -227,7 +227,7 @@ function homeMe() {
   const mine = (D.mine && D.mine.v) || [], sign = mine.filter(x => x.status === '進行中' && x.sign_state === '待簽名'), owe = mine.filter(x => x.status === '進行中' && x.disbursed_at).reduce((t, x) => t + x.balance, 0);
   if (sign.length) rows.push(row('coin', 'tea', '借支單要簽名', '打開看金額，沒問題再簽', sign.length + ' 張', 'myloan', 1));
   if (D.slip) rows.push(row('slip', 'yam', '簽收單要簽名', '金額對了再簽，可以一次簽完', D.slip + ' 張', 'slipmy', 1));
-  if (D.rev) rows.push(row('star', 'blue', '考核要簽名', '看過分數，沒問題再簽', D.rev + ' 張', 'kaomy', 1));
+  if (D.rev && lead) rows.push(row('star', 'blue', '幹部考核要簽名', '看過分數，沒問題再簽', D.rev + ' 張', 'kaomy', 1));
   if (D.ann) rows.push(row('note', 'sky', '公告要簽名', '簽完還可以回來看', D.ann + ' 則', 'ann', 1));
   const q = lead && D.kao; if (q && q.n < q.total) rows.push(row('star', 'tea', '打員工考核', `${+d.slice(5, 7)} 月期，${+d.slice(5, 7)}/23 前`, `${q.n}／${q.total}`, 'kao', +d.slice(8) >= 20));
   const res = lead && D.res && D.res[myStore()] || []; if (res.length) rows.push(row('door', 'pink', '離職待完成', '手寫離職單、制服歸還', res.length + ' 位', 'res'));
@@ -344,18 +344,25 @@ function pageSlipMy() {
   return H + `${O.length ? `<div class="sec" style="margin-top:0"><h2>要簽的</h2><span>${O.length} 張</span></div><div class="list">${O.map(x => `<div class="row td"><span class="dot" style="--c:${C.yam}">${ic('slip')}</span><span><b>${esc(x.title)}　${money(x.amount)}</b><small>${x.kind}${x.note ? '・' + esc(x.note) : ''}</small></span><button class="ckb" data-sl="pick|${x.id}" aria-pressed="${!SM.off.has(x.id)}">${SM.off.has(x.id) ? '先不簽' : '要簽'}</button></div>`).join('')}</div><button class="cta" data-sl="mine"${P.length ? '' : ' disabled'}>簽名，${P.length} 張共 ${money(sumOf(P))} 元</button><p class="fine">金額不對先不要簽，跟可樂說。</p>` : '<div class="box"><p class="fine" style="margin:0">目前沒有要簽的。</p></div>'}
  <div class="sec"><h2>簽過的</h2></div><div class="list">${S.map(x => `<div class="row slr"><span><b>${esc(x.title)}　${money(x.amount)}</b><small>${when(x.signed_at)}${x.replaced ? '・金額改過，看新的那張' : ''}</small>${SM.img[x.id] ? `<img class="sgi" src="${esc(SM.img[x.id])}" alt="我的簽名">` : ''}<span class="cs"><button data-sl="img|${x.id}">${SM.img[x.id] ? '收起簽名' : '看簽名'}</button></span></span></div>`).join('') || '<p class="ld">還沒有</p>'}</div></div>`;
 }
+// 簽名板：ink＝寫了多長（太短當沒簽）
+function padOn(cv) {
+  const x = cv.getContext('2d'), k = Math.min(2, devicePixelRatio || 1), o = { ink: 0 }; let on = 0, l;
+  cv.width = cv.clientWidth * k; cv.height = cv.clientHeight * k; x.scale(k, k); x.lineWidth = 2.4; x.lineCap = x.lineJoin = 'round'; x.strokeStyle = '#111';
+  const at = e => { const b = cv.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
+  cv.onpointerdown = e => { on = 1; l = at(e); cv.setPointerCapture(e.pointerId); };
+  cv.onpointermove = e => { if (!on) return; const p = at(e); x.beginPath(); x.moveTo(...l); x.lineTo(...p); x.stroke(); o.ink += Math.hypot(p[0] - l[0], p[1] - l[1]); l = p; };
+  cv.onpointerup = cv.onpointercancel = () => { on = 0; };
+  o.clear = () => { x.clearRect(0, 0, cv.width, cv.height); o.ink = 0; };
+  o.png = () => cv.toDataURL('image/png');
+  return o;
+}
 // 簽名畫面：蓋住整頁、收起下面選單，交給員工時看不到別的東西
 function openSign(o) {
   SIGN = o; $('bar').hidden = true; $('pg-mod').hidden = true; $('ap').hidden = false;
   const co = o.store === '熱河' ? '薰品企業社（熱河門市）' : '葶品企業社（鳳山中山門市）';
   $('ap').innerHTML = `<div class="kh"><h2>${o.title || '簽收單'}</h2><p>${esc(o.sub || co)}</p></div><div class="body"><div class="box"><h3>${esc(o.name)}</h3>${o.say ? `${o.body}<p>${esc(o.say)}</p>` : `<div class="sgl">${o.rows.map(x => `<span>${esc(x.title)}${x.note ? `<small>${esc(x.note)}</small>` : ''}</span><b>${f(x.amount)} 元</b>`).join('')}<span><b>合計</b></span><b class="tt">${f(sumOf(o.rows))} 元</b></div><p class="fine">本人已確認並收到以上款項，共新台幣 ${f(sumOf(o.rows))} 元。</p>`}<canvas class="pad" id="slPad"></canvas><div class="err" id="sgErr"></div><div class="two2 eq"><button class="cta g" data-sl="clr">重寫</button><button class="cta" data-sl="ok">確認簽名</button></div></div><button class="cta g" data-sl="back">先不簽，返回</button></div>`;
   scrollTo(0, 0);
-  const cv = $('slPad'), x = cv.getContext('2d'), k = Math.min(2, devicePixelRatio || 1); let on = 0, l;
-  cv.width = cv.clientWidth * k; cv.height = cv.clientHeight * k; x.scale(k, k); x.lineWidth = 2.4; x.lineCap = x.lineJoin = 'round'; x.strokeStyle = '#111'; o.ink = 0;
-  const at = e => { const b = cv.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
-  cv.onpointerdown = e => { on = 1; l = at(e); cv.setPointerCapture(e.pointerId); };
-  cv.onpointermove = e => { if (!on) return; const p = at(e); x.beginPath(); x.moveTo(...l); x.lineTo(...p); x.stroke(); o.ink += Math.hypot(p[0] - l[0], p[1] - l[1]); l = p; };
-  cv.onpointerup = cv.onpointercancel = () => { on = 0; };
+  o.pad = padOn($('slPad'));
 }
 const closeSign = () => { SIGN = null; $('bar').hidden = false; draw(); scrollTo(0, 0); };
 function slipClick(c, b) {
@@ -388,12 +395,12 @@ function slipClick(c, b) {
   if (a === 'here') { const R = SL.list.v.filter(r => !r.signed_at && r.employee_id === x && r.place === '老闆手機'); return openSign({ name: R[0].name, store: R[0].store, rows: R, go: img => rpc('receipt_sign_here', { p_token: ME.token, p_employee: x, p_ids: R.map(r => r.id), p_image: img }), done: () => { D.at = 0; loadSlip(); } }); }
   if (a === 'pick') { const id = +x; SM.off.has(id) ? SM.off.delete(id) : SM.off.add(id); draw(1); return; }
   if (a === 'mine') { const R = SM.v.filter(r => !r.signed_at && !SM.off.has(r.id)); return openSign({ name: ME.name, store: ME.store, rows: R, go: img => rpc('receipt_sign', { p_token: ME.token, p_ids: R.map(r => r.id), p_image: img }), done: () => { D.at = 0; loadSlipMy(); } }); }
-  if (a === 'clr') { const c2 = $('slPad'); c2.getContext('2d').clearRect(0, 0, c2.width, c2.height); SIGN.ink = 0; return; }
+  if (a === 'clr') { SIGN.pad.clear(); return; }
   if (a === 'back') return closeSign();
   if (a === 'ok') {
-    if (SIGN.ink < 30) { $('sgErr').textContent = '請在框內簽名'; return; }
+    if (SIGN.pad.ink < 30) { $('sgErr').textContent = '請在框內簽名'; return; }
     $('sgErr').textContent = ''; b.disabled = true; b.textContent = '送出中…';
-    const o = SIGN; o.go($('slPad').toDataURL('image/png')).then(() => { closeSign(); toast('簽好了'); o.done(); }, e => { b.disabled = false; b.textContent = '確認簽名'; const z = $('sgErr'); if (z) z.textContent = (o.err || slErr)(e); });
+    const o = SIGN; o.go(o.pad.png()).then(() => { closeSign(); toast('簽好了'); o.done(); }, e => { b.disabled = false; b.textContent = '確認簽名'; const z = $('sgErr'); if (z) z.textContent = (o.err || slErr)(e); });
   }
 }
 // 檔案抄本：由班表發布那支 Apps Script 每 10 分鐘看一次，App 不等它
@@ -415,14 +422,14 @@ function sendCopy() {
 const pageSoon = (t, L) => () => head(t, '') + `<div class="body">${old(L)}</div>`;
 const pageMore = () => {
   const o = VIEW === '老闆', l = VIEW === '幹部';
-  return asView() + head(NAV[VIEW][NAV[VIEW].length - 1][1], '') + `<div class="body">${o ? line('week', '兩店班表', '', 'sch') + line('coin', '借支', '總表、扣款清單、新增', 'loan') + line('slip', '簽收單', '開單、當面簽、看紀錄', 'slip') + line('door', '離職待完成', '離職單、制服歸還', 'res') + line('note', '公告', '發公告、誰還沒簽', 'ann') + line('check', '每月待辦', '', 'todo') + line('out', '檔案抄本', '資料自動抄一份到 Google 檔案', 'copy') : l ? line('note', '公告', '簽名、店裡誰還沒簽', 'ann') + line('id', '員工資料', '自己店的', 'emp') + line('door', '離職待完成', '', 'res') + line('chart', '我的考核', '', 'kaomy') + line('coin', '我的借支', '', 'myloan') + line('slip', '我的簽收單', '簽名、看簽過的', 'slipmy') : line('chart', '我的考核', '分數、簽名', 'kaomy') + line('coin', '我的借支', '', 'myloan') + line('slip', '我的簽收單', '簽名、看簽過的', 'slipmy')}
+  return asView() + head(NAV[VIEW][NAV[VIEW].length - 1][1], '') + `<div class="body">${o ? line('week', '兩店班表', '', 'sch') + line('coin', '借支', '總表、扣款清單、新增', 'loan') + line('slip', '簽收單', '開單、當面簽、看紀錄', 'slip') + line('door', '離職待完成', '離職單、制服歸還', 'res') + line('note', '公告', '發公告、誰還沒簽', 'ann') + line('check', '每月待辦', '', 'todo') + line('out', '檔案抄本', '資料自動抄一份到 Google 檔案', 'copy') : l ? line('note', '公告', '簽名、店裡誰還沒簽', 'ann') + line('id', '員工資料', '自己店的', 'emp') + line('door', '離職待完成', '', 'res') + line('chart', '我的幹部考核', '', 'kaomy') + line('coin', '我的借支', '', 'myloan') + line('slip', '我的簽收單', '簽名、看簽過的', 'slipmy') : line('coin', '我的借支', '', 'myloan') + line('slip', '我的簽收單', '簽名、看簽過的', 'slipmy')}
  <div style="height:14px"></div>${old(o ? ['留茶湯', '幹部週報', '劃假', '今天核對', '查詢', '手機通知'] : l ? ['考試', '清潔驗收', '報廢', '營收報表', '入庫', '留茶湯', '週報', '劃假', '拜訪'] : ['劃假', '考試', '清潔表', '報廢', '營收報表', '留茶湯', '拜訪', '開會內容', '欠時數', '對可樂說'])}
  ${isOwner() && o ? `<div class="sec"><h2>看別人的畫面</h2><span>用你的帳號看排版</span></div><div class="cs"><button data-view="幹部">幹部畫面</button><button data-view="員工">員工畫面</button></div>` : ''}<div class="two2 eq"><button class="cta g" data-pw="1">改密碼</button><button class="cta g" data-out="1">登出</button></div></div>`;
 };
 const PAGES = { home: () => VIEW === '老闆' ? homeBoss() : homeMe(), sch: pageSch, shop: pageShop, my: pageMy, todo: pageTodo, add: pageAdd, exp: pageExp, pub: pagePub, copy: pageCopy, slip: () => pageSlip(), slipmy: () => pageSlipMy(), more: pageMore, rep: pageRep, kaolead: pageKaoLead, kao: pageKao, kaomy: pageKaoMy, ann: pageAnn };
 // 沿用原本程式的頁：[標題, 說明, 模組, 分頁]
 const MODS = { emp: ['員工資料', '點名字看詳細', '員工資料', ['員工主檔']], res: ['離職待完成', '兩個都勾完就會消失', '員工資料', ['離職待完成']], loan: ['借支', '', '借支', ['借支總表', '扣款清單', '新增借支']], loannew: ['借支單', '', '借支', ['新增借支']], myloan: ['我的借支', '', '我的借支', ['我的借支']] };
-const ALLOW = { 老闆: ['home', 'rep', 'add', 'kao', 'kaolead', 'emp', 'more', 'sch', 'todo', 'exp', 'pub', 'slip', 'copy', 'res', 'loan', 'loannew', 'ann'], 幹部: ['home', 'shop', 'my', 'kao', 'kaomy', 'ann', 'res', 'emp', 'myloan', 'slipmy', 'more'], 員工: ['home', 'my', 'ann', 'kaomy', 'myloan', 'slipmy', 'more'] };
+const ALLOW = { 老闆: ['home', 'rep', 'add', 'kao', 'kaolead', 'emp', 'more', 'sch', 'todo', 'exp', 'pub', 'slip', 'copy', 'res', 'loan', 'loannew', 'ann'], 幹部: ['home', 'shop', 'my', 'kao', 'kaomy', 'ann', 'res', 'emp', 'myloan', 'slipmy', 'more'], 員工: ['home', 'my', 'ann', 'myloan', 'slipmy', 'more'] };
 let MOD = '', SUB = '';
 
 function draw(stay) {
@@ -430,7 +437,7 @@ function draw(stay) {
   const y = scrollY, m = MODS[PAGE];
   $('ap').hidden = !!m; $('pg-mod').hidden = !m; $('home').classList.toggle('hide', HIDE);
   if (!m) { $('ap').innerHTML = PAGES[PAGE](); }
-  if (PAGE === 'ann') annAfter();
+  if (PAGE === 'ann') annAfter(); kaoAfter();
   $('bar').innerHTML = nav();
   if (stay) scrollTo(0, y);
 }
