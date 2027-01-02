@@ -329,3 +329,15 @@ a.cta{text-decoration:none;line-height:50px;padding:0}
 .toast.on{opacity:1;transform:none}
 @media(max-width:350px){.grid .sq{width:54px;height:54px}.shift{grid-template-columns:minmax(0,1fr) 112px}.shift .h{font-size:18px}}
 @media(prefers-reduced-motion:reduce){.fill,.toast{transition:none}}
+/* 簽收單 */
+.cs.tb{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:0 0 14px}
+.cs.tb button{text-align:center;padding:0;background:#fff}.cs.tb button[aria-pressed=true]{background:var(--blue)}
+.list .row.slr{grid-template-columns:minmax(0,1fr);cursor:default}
+.slr .cs button,.qk button{font-size:14px;padding:0 12px}
+.slr .cs .del{background:none;border-color:transparent;color:var(--red)}
+.slr .wt{font-style:normal;font-size:14px;color:var(--mute);align-self:center}
+.sgi{display:block;width:100%;max-width:280px;background:#fff;border:1px solid var(--line);border-radius:12px;margin-top:8px}
+#ap select{width:100%;min-height:48px;font-size:16px;margin-top:8px}
+.sgl{display:grid;align-items:center;grid-template-columns:minmax(0,1fr) auto;gap:10px 12px;margin:12px 0;font-size:16px}
+.sgl>b{text-align:right;font-weight:700}.sgl small{display:block;font-size:13px;color:var(--mute)}.sgl .tt{font-size:22px}
+.pad{display:block;width:100%;height:190px;margin-top:10px;border:1.5px dashed var(--mute);border-radius:14px;background:#fff;touch-action:none}

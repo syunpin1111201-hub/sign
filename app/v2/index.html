@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
 <title>我喜歡上班</title>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.19.0/dist/tabler-icons.min.css">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chiron+GoRound+TC:wght@400;700;900&display=swap">
+<link rel="preconnect" href="https://ylspqmehskskhhrauwoo.supabase.co" crossorigin>
+<link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Chiron+GoRound+TC:wght@400;700;900&display=swap">
 <link rel="stylesheet" href="home.css">
 <style>
   * { box-sizing: border-box; }
@@ -74,15 +74,15 @@
 <div class="scr on" id="login">
   <div class="hd"><img class="logo" src="logo-cola-yellow.svg" alt="cola logo"><h1>我喜歡上班</h1></div>
   <div class="card">
-    <div class="lbl"><i class="ti ti-building-store"></i>門市</div>
+    <div class="lbl">門市</div>
     <div class="stores">
       <button class="store-btn" data-store="熱河">熱河</button>
       <button class="store-btn" data-store="鳳山中山">鳳山中山</button>
     </div>
-    <div class="lbl"><i class="ti ti-user"></i>名字</div>
+    <div class="lbl">名字</div>
     <select id="name" disabled><option value="">先選門市</option></select>
     <div id="pwWrap" style="display:none">
-      <div class="lbl"><i class="ti ti-lock"></i>密碼</div>
+      <div class="lbl">密碼</div>
       <input id="pw" type="password" autocomplete="current-password" placeholder="輸入密碼">
       <div class="hint">第一次登入的預設密碼是生日四碼（例：3 月 15 日 → 0315），登入後要改成自己的密碼。</div>
     </div>
@@ -93,7 +93,7 @@
 
 <!-- 2. 第一次登入改密碼 -->
 <div class="scr" id="changePw">
-  <div class="hd"><div class="ti ti-lock" style="font-size:40px;color:#FAC775"></div><h1>設定新密碼</h1></div>
+  <div class="hd"><h1>設定新密碼</h1></div>
   <div class="card">
     <div class="lbl">新密碼</div>
     <input id="newPw" type="password" autocomplete="new-password" placeholder="至少 6 碼">
@@ -234,7 +234,7 @@ $('changeBtn').onclick = () => {
   rpc('change_password', { p_id: ME.id, p_old: oldPw, p_new: a }).then(j => {
     btn.disabled = false; btn.textContent = '確定';
     if (!j.ok) {
-      const m = { wrong_old: '原密碼不對，請重新登入', too_short: '密碼至少 6 碼', birthday_like: '不能用生日四碼當密碼', not_enabled: '帳號尚未開通' };
+      const m = { wrong_old: '原密碼不對，請重新登入', too_short: '密碼至少 6 碼', locked: '密碼錯太多次，請 10 分鐘後再試', birthday_like: '不能用生日四碼當密碼', not_enabled: '帳號尚未開通' };
       $('changeErr').textContent = m[j.error] || '儲存失敗，請再試一次'; return;
     }
     if (voluntaryPw) {
@@ -418,7 +418,7 @@ function loadMyLoan() {
     .then(rows => {
       const open = rows.filter(r => r.status === '進行中' && r.disbursed_at);
       const left = open.reduce((s, r) => s + r.balance, 0);
-      const SIGN_TXT = { '待簽名': '請簽名', '已簽名': '已簽名，等待老闆匯款', '已匯款': '' };
+      const SIGN_TXT = { '待簽名': '請簽名', '已簽名': '已簽名，等可樂匯款', '已匯款': '' };
       const card = r => `<div class="lcard"><div class="lsum"><b>${esc(r.kind)}借支</b><span class="lamt">剩 ${f(r.balance)} 元</span></div>`
         + `<div class="lmut">借 ${f(r.amount)} 元 · ${r.kind === '分期' ? '每月扣 ' + f(r.monthly_deduction) + ' 元' : '發薪時依安排扣款'}</div>`
         + (r.sign_state === '已匯款' && r.first_due ? `<div class="lmut">下次扣款 ${esc(r.first_due)}</div>` : '')
@@ -555,8 +555,8 @@ function deductDefer(id) {
 function showLoanNotice(store, name, kind, amt) {
   const msg = `【借支匯款通知】\n${store}　${name}\n${kind}借支 ${amt} 元\n請安排匯款，謝謝。`;
   const box = $('loanNotice');
-  box.innerHTML = `<div class="card" style="margin-top:12px"><b>要通知會計匯款嗎？</b>`
-    + `<div class="sub" style="white-space:pre-wrap;margin:8px 0">${esc(msg)}</div>`
+  box.innerHTML = `<div class="card" style="margin-top:12px"><b>開好了，等他在 App 簽名</b>`
+    + `<div class="sub" style="margin-top:6px">簽名送出就算匯款完成。機器人自動通知會計群組還沒接好，這之前先用下面這則自己傳。</div><div class="sub" style="white-space:pre-wrap;margin:8px 0">${esc(msg)}</div>`
     + `<button class="btn" id="lnShare">用 LINE 傳到群組</button> `
     + `<button class="btn ghost" id="lnCopy">複製訊息</button> `
     + `<button class="btn ghost" id="lnSkip">先不用</button></div>`;
@@ -674,6 +674,7 @@ function initStaff() {
 function storeFilter() { return isOwner() ? CUR_STORE : ME.store; }
 
 function loadGrades() {
+  if (!isOwner()) return;
   rpc('grade_list', { p_token: ME.token }).then(g => { GRADES = g; }).catch(() => {});
 }
 function gradeOptions(selected) {
@@ -739,7 +740,7 @@ function renderList() {
     const active = x.status === '在職' || x.status === '留職停薪';
     return `<div class="item" data-id="${esc(x.id)}">
       <div class="nm">${esc(x.name)}<span class="pill ${active ? '' : 'off'}">${esc(x.status)}</span>${PENDING_IDS.has(x.id) ? '<span class="pill">離職待完成</span>' : ''}</div>
-      <div class="sub">${esc(x.id)} · ${esc(x.store)} · ${esc(x.category || '')} · ${esc(x.grade || '未設定等級')}<br>到職 ${esc(x.hire_date || '')}${x.leave_date ? ' · 離職 ' + esc(x.leave_date) : ''}</div>
+      <div class="sub">${esc(x.id)} · ${esc(x.store)} · ${esc(x.category || '')}${isOwner() ? ' · ' + esc(x.grade || '未設定等級') : ''}<br>到職 ${esc(x.hire_date || '')}${x.leave_date ? ' · 離職 ' + esc(x.leave_date) : ''}</div>
     </div>`;
   }).join('');
   document.querySelectorAll('#list .item').forEach(el => el.onclick = () => openDetail(el.dataset.id));
@@ -781,8 +782,7 @@ function openDetail(id) {
       <div>離職日</div><div>${esc(x.leave_date || '')}</div>
       <div>離職原因</div><div>${esc(x.leave_reason || '')}</div>
       <div>薪資制度</div><div>${esc(x.pay_system || '')}</div>
-      <div>目前薪資</div><div>${esc(salary)}</div>
-      <div>等級</div><div>${esc(x.grade || '')}</div>
+      ${isOwner() ? `<div>目前薪資</div><div>${esc(salary)}</div><div>等級</div><div>${esc(x.grade || '')}</div>` : ''}
     </div>
     <div class="actions">${btns.join('')}</div>
     <div id="form"></div>
@@ -866,8 +866,8 @@ function formNew() {
     </div>
     ${fieldDate('到職日', 'nHire', today())}
     ${fieldDate('轉正日（可空）', 'nReg', '')}
-    <div class="lbl">等級</div><select id="nGrade">${gradeOptions('')}</select>
-    <div class="lbl">薪資</div><input type="number" id="nSalary" inputmode="numeric" placeholder="例：31000">
+    ${isOwner() ? `<div class="lbl">等級</div><select id="nGrade">${gradeOptions('')}</select>
+    <div class="lbl">薪資</div><input type="number" id="nSalary" inputmode="numeric" placeholder="例：31000">` : '<div class="hint">等級和薪資由可樂之後填。</div>'}
     <div class="lbl">生日（4 碼，當預設密碼）</div><input id="nBirth" inputmode="numeric" maxlength="4" placeholder="例：0315">
     <div class="hint">新員工第一次登入時會被要求改密碼。</div>
     <div class="err" id="fErr"></div>
@@ -878,7 +878,7 @@ function formNew() {
     p_token: ME.token, p_store: $('nStore').value, p_name: $('nName').value.trim(),
     p_category: $('nCat').value, p_pay_system: $('nPay').value,
     p_hire: $('nHire').value, p_regular: $('nReg').value || null,
-    p_grade: $('nGrade').value || null, p_salary: Number($('nSalary').value) || null,
+    p_grade: isOwner() ? $('nGrade').value || null : null, p_salary: isOwner() ? Number($('nSalary').value) || null : null,
     p_birthday: $('nBirth').value.trim()
   }), () => { $('panel').innerHTML = ''; loadStaff(); });
   $('panel').scrollIntoView({ behavior: 'smooth', block: 'start' });

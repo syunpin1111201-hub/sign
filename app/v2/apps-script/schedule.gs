@@ -2,6 +2,7 @@
  * 我喜歡上班：班表發布（Apps Script 網頁應用程式）
  * 綁定方式：獨立專案即可，部署為「網頁應用程式」，執行身分選「我」，存取權選「任何人」。
  * App 會把老闆的登入 token 一起送過來，資料庫會檢查權限，這裡不存放任何金鑰。
+ * 2027-01-02 版：沒寫名字、只寫一個字的支援班也會發布。改完要在 Apps Script 重新部署才會生效。
  */
 
 var SCHEDULE_SHEETS = {
@@ -12,6 +13,8 @@ var SB_URL = 'https://ylspqmehskskhhrauwoo.supabase.co';
 var SB_KEY = 'sb_publishable_2bQtxKJW2B3vCfyex21l8Q_z5aqWFMM';
 var SKIP_NAMES = ['可樂', '籃可樂'];
 var OFF_CODES = ['休', '指休', '特休', '請假', '排休', '颱風假'];
+// 時段後面的標記。沒有寫名字的列，標記以外剩下的那個字就是暱稱（幹部晚上來支援的班）
+var TAG_CHARS = '補加鳳熱';
 var NAME_RE = /^[\u4e00-\u9fff]{2,4}$/;
 
 function pad4_(s) {
@@ -33,6 +36,16 @@ function ymdKey_(t) {
   var mm = ('0' + (d.getUTCMonth() + 1)).slice(-2);
   var dd = ('0' + d.getUTCDate()).slice(-2);
   return d.getUTCFullYear() + '-' + mm + '-' + dd;
+}
+
+/** 沒寫名字的列：'1800-2300甲鳳' → ['甲', '1800-2300鳳']。沒有暱稱就回傳 null。真名在資料庫對照 */
+function nickShift_(v) {
+  var m = /^(\d{3,4})\s*-\s*(\d{3,4})\s*(.*)$/.exec(v);
+  if (!m) return null;
+  var nick = '', tag = '';
+  m[3].trim().split('').forEach(function (ch) { if (TAG_CHARS.indexOf(ch) >= 0) tag += ch; else nick += ch; });
+  if (!/^[\u4e00-\u9fff]{1,2}$/.test(nick)) return null;
+  return { nick: nick, start: pad4_(m[1]), text: pad4_(m[1]) + '-' + pad4_(m[2]) + tag };
 }
 
 /** 找出分頁裡每個班表區塊：從「時間」列開始，到「早班人數／晚班人數」或下一個「時間」列前結束 */
@@ -89,6 +102,11 @@ function parseBlock_(values, block, refTime, out) {
     for (r = block.header + 1; r < block.end; r++) {
       var row = values[r] || [];
       var name = String(row[nameCol] || '').trim();
+      if (!name) {
+        var nk = nickShift_(String(row[col] || '').trim());
+        if (nk) day[+nk.start >= 1400 ? 'l' : 'e'].push([nk.nick, nk.text]);
+        continue;
+      }
       if (!NAME_RE.test(name) || SKIP_NAMES.indexOf(name) >= 0) continue;
       var cell = String(row[col] || '').trim();
       if (!cell) continue;

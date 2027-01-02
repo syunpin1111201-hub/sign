@@ -166,3 +166,5 @@ begin
     brew = excluded.brew, mix = excluded.mix, rated_on = excluded.rated_on;
   return json_build_object('ok', true);
 end $$;
+
+revoke all on public.monthly_todo, public.monthly_todo_done, public.expenses, public.position_skill from anon, authenticated;
