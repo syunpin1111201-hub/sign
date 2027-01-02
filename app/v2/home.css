@@ -327,7 +327,7 @@ a.cta{text-decoration:none;line-height:50px;padding:0}
 #pg-mod .modbar{background:none}
 .toast{position:fixed;left:16px;right:16px;bottom:96px;z-index:20;max-width:420px;margin:auto;background:var(--ink);color:#fff;border-radius:16px;padding:12px 16px;font-size:15px;line-height:1.45;opacity:0;transform:translateY(12px);pointer-events:none;transition:.2s}
 .toast.on{opacity:1;transform:none}
-@media(max-width:350px){.grid .sq{width:54px;height:54px}.shift{grid-template-columns:minmax(0,1fr) 112px}.shift .h{font-size:18px}}
+@media(max-width:350px){.grid .sq{width:54px;height:54px}.shift{grid-template-columns:minmax(0,1fr) 112px}.shift .h{font-size:18px}.rep .num{font-size:12.5px}.rep .num th:first-child{width:22%}}
 @media(prefers-reduced-motion:reduce){.fill,.toast{transition:none}}
 /* 簽收單 */
 .cs.tb{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));margin:0 0 14px}
