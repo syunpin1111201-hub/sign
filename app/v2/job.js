@@ -35,6 +35,7 @@ function pageJob() {
   const sec = sh => { const L = jItems('每日', sh), n = jDone(L), ok = jVer(sh), r = jRevOf(sh), left = L.length - n;
     return jRow('broom', 'blue', '每日清潔', left ? `還有 ${left} 項沒做` : lead ? ok ? esc(ok) + ' 驗收過了' : '都做完了，等你驗收' : '都做完了', `${n}／${L.length}`, `jcln|${sh}|每日`, lead && !left && !ok) +
       (sh === '晚班' ? jRow('trash', 'red', '報廢登記', '收班前登記今天倒掉的', ws.length ? ws.length + ' 筆' : '還沒', 'jwas') : '') +
+      (x => jRow('clock', 'brown', '填茶湯時間', x ? `${esc(x.by || '')} ${at(x.at)} 填的` : sh === '早班' ? '15:00 前，看桶子上貼的時間' : '23:30 前，下班回拍時填', x ? '填好了' : '還沒', 'fridge'))((D.tea && D.tea.fr || {})[sh]) +
       jRow('coin', 'tea', sh + '營收報表', r ? `${esc(r.who || '')} ${at(r.at)} 填的` : sh === '早班' ? '早班交班算完錢填' : '收班算完錢填', r ? '填好了' : '還沒', `jrev|${sh}`); };
   const wk = sh => CK.slice(1).map(k => { const L = jItems(k, sh), wait = L.filter(x => x.m.length && !x.c).length; return jRow('broom', k === '週清' ? 'sky' : 'yam', (lead ? sh : '') + k, lead && wait ? wait + ' 項等你驗收' : k === '週清' ? `${md(jPer(k))}–${md(addDaysYmd(jPer(k), 6))}，星期一到星期日` : '這個月做完就好', `${jDone(L)}／${L.length}`, `jcln|${sh}|${k}`, lead && wait > 0); }).join('');
   return jHead(t, `${esc(v.store)}・${md(v.today)}（${WD[dow(v.today)]}）${lead ? '' : '・' + mine}`) + `<div class="body">${(lead ? SHF : [mine]).map(sh => `<div class="sec"><h2>${sh}</h2><span>${lead && sh === '晚班' ? '收班才填' : ''}</span></div><div class="list">${sec(sh)}</div>`).join('')}
@@ -145,6 +146,7 @@ function jSend(fn, a) {
 }
 function jobClick(c, b) {
   const [a, x, y] = c.split('|'), v = JB && JB.r && JB.r.v, view = isOwner() && !/^b/.test(a);
+  if (c === 'go|fridge') { NEXT = 'fr'; return go('tea'); }
   if (a === 'go') { const P = c.split('|'); if (P[2]) JB.sh = P[2]; JB.k = P[3] || '每日'; return go(P[1]); }
   if (a === 'bd') { const B = BD; B.d = addDaysYmd(B.d, +x); b.disabled = true; return loadBD(); }
   if (a === 'bp') { BD.p = x; draw(1); if (x === '清潔表') loadCnt(); return; }
@@ -178,7 +180,7 @@ function jobClick(c, b) {
 function jobLeft() {
   const j = D.job && D.job[myStore()]; if (!j) return null;
   const lead = isLead(), h = hour(), late = h >= 21 || h < 5, sh = lead ? ['早班', ...(late ? ['晚班'] : [])] : [nowShift()], L = [];
-  sh.forEach(s => { const c = (j.clean || {})[s] || [0, 0]; if (lead) { if (c[1] && c[0] === c[1] && !j.check[s]) L.push(s + '清潔等你驗收'); if (!j.rev[s]) L.push(s + '營收還沒填'); } else { if (c[1] > c[0]) L.push(`清潔還有 ${c[1] - c[0]} 項`); if (!j.rev[s]) L.push(s + '營收報表'); if (s === '晚班' && !j.waste) L.push('報廢登記'); } });
+  sh.forEach(s => { const c = (j.clean || {})[s] || [0, 0]; if (lead) { if (c[1] && c[0] === c[1] && !j.check[s]) L.push(s + '清潔等你驗收'); if (!j.rev[s]) L.push(s + '營收還沒填'); } else { if (c[1] > c[0]) L.push(`清潔還有 ${c[1] - c[0]} 項`); if (!j.rev[s]) L.push(s + '營收報表'); if (s === '晚班' && !j.waste) L.push('報廢登記'); if (D.tea && !(D.tea.fr || {})[s]) L.push('茶湯時間'); } });
   if (lead && j.dep) L.push(`入庫 ${j.dep} 天`);
   return L;
 }

@@ -130,5 +130,6 @@ begin
       'slips', (select count(*) from receipts x where x.voided_at is null and x.signed_at is null));
   end if;
   r := r || _home_b5(e);      -- 第五批：劃假、欠時數、考試（leaves.sql）
+  r := r || _home_b6(e);      -- 第六批：茶湯、崗位、週報、打卡補正（weekly.sql）
   return r::json;
 end $$;
