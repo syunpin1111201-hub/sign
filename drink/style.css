@@ -108,3 +108,7 @@ textarea.out{width:100%;min-height:380px;border:1.5px solid var(--line);border-r
 .lnk{min-height:44px;text-decoration:underline;text-underline-offset:3px}
 .card{border-top:1px solid var(--line);padding:20px 0}.brk{overflow-wrap:anywhere}
 #toast{position:fixed;left:50%;bottom:92px;transform:translateX(-50%);background:light-dark(#14211d,#edf3ef);color:light-dark(#fff,#14211d);padding:10px 18px;border-radius:12px;z-index:40;font-weight:600;max-width:90vw;text-align:center}
+.tel{font-size:19px;font-weight:700}
+.nw{display:grid;grid-template-columns:1fr auto auto;gap:14px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
+.nw .btn{min-height:46px;width:auto;font-size:16px}.nw .lnk{min-width:44px}
+.msg{line-height:1.6;resize:vertical}

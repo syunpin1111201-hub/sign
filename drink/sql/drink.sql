@@ -4,12 +4,13 @@
 create schema grp;
 revoke all on schema grp from public;
 
-create table grp.cfg(id int primary key default 1 check (id=1), store_url text not null, bot_hash text, bot_at timestamptz);
+create table grp.cfg(id int primary key default 1 check (id=1), store_url text not null, bot_hash text, bot_at timestamptz, phone_all boolean not null default true, call_at time not null default '13:30');
 create table grp.groups(
   id text primary key, key text not null unique default translate(encode(extensions.gen_random_bytes(9),'base64'),'+/','ab'),
   name text not null, store text not null, phone text not null, mode text not null check (mode in ('pick','free')),
   zone_label text not null default '', spot_label text not null default '', ask text not null default '', ph text not null default '',
-  cut time not null default '15:00', arr time not null default '16:00', auto boolean not null default true, sort int not null default 0);
+  cut time not null default '15:00', arr time not null default '16:00', auto boolean not null default true, sort int not null default 0,
+  one_cup boolean not null default false);
 create table grp.spots(id bigserial primary key, group_id text not null references grp.groups, zone text not null, name text not null, sort int not null default 0, unique(group_id,zone,name));
 create table grp.cats(id text primary key, t text not null, s text not null default '', sort int not null);
 create table grp.menu(id int primary key, cat text not null references grp.cats, n text not null unique, p int not null, p2 int, c text not null, k text not null,
@@ -19,7 +20,8 @@ create table grp.rounds(id bigserial primary key, group_id text not null referen
   cut timestamptz not null, arr timestamptz not null, closed_at timestamptz, created_at timestamptz not null default now(), unique(group_id,day,n));
 create table grp.orders(id bigserial primary key, round_id bigint not null references grp.rounds, dev text not null, ip text not null default '',
   zone text not null default '', spot text not null, items jsonb not null, cups int not null, amount int not null, inv text not null, tax text not null default '', pt boolean not null default false,
-  cancelled boolean not null default false, done boolean not null default false, created_at timestamptz not null default now(), updated_at timestamptz not null default now());
+  cancelled boolean not null default false, done boolean not null default false, created_at timestamptz not null default now(), updated_at timestamptz not null default now(),
+  phone text not null default '');
 create unique index orders_one on grp.orders(round_id,dev) where not cancelled;
 create table grp.ticks(round_id bigint not null references grp.rounds on delete cascade, k text not null, q int not null, primary key(round_id,k));
 create table grp.stops(store text not null, menu_id int not null references grp.menu, day date not null, primary key(store,menu_id,day));
@@ -54,7 +56,7 @@ declare r grp.rounds; begin
 create function grp.rj(r grp.rounds) returns jsonb language sql stable set search_path='' as $$
   select case when r.id is null then null else jsonb_build_object('id',r.id,'n',r.n,'cut',grp.hm(r.cut),'arr',grp.hm(r.arr),'cut_at',extract(epoch from r.cut)::bigint,'closed',r.closed_at is not null,'open',grp.is_open(r)) end $$;
 create function grp.oj(o grp.orders) returns jsonb language sql stable set search_path='' as $$
-  select case when o.id is null then null else jsonb_build_object('id',o.id,'zone',o.zone,'spot',o.spot,'items',o.items,'cups',o.cups,'amt',o.amount,'inv',o.inv,'tax',o.tax,'pt',o.pt,'done',o.done,'at',grp.hm(o.created_at),'upd',case when o.updated_at>o.created_at+interval '1 second' then grp.hm(o.updated_at) end) end $$;
+  select case when o.id is null then null else jsonb_build_object('id',o.id,'zone',o.zone,'spot',o.spot,'items',o.items,'cups',o.cups,'amt',o.amount,'inv',o.inv,'tax',o.tax,'phone',o.phone,'pt',o.pt,'done',o.done,'at',grp.hm(o.created_at),'upd',case when o.updated_at>o.created_at+interval '1 second' then grp.hm(o.updated_at) end) end $$;
 create function grp.stop_list(s text) returns jsonb language sql stable set search_path='' as $$ select coalesce(jsonb_agg(menu_id order by menu_id),'[]') from grp.stops where store=s and day=grp.today() $$;
 create function grp.menu_json() returns jsonb language sql stable set search_path='' as $$
   select jsonb_build_object('cats',(select jsonb_agg(jsonb_build_object('id',id,'t',t,'s',s) order by sort) from grp.cats),
@@ -77,17 +79,17 @@ begin
 end $$;
 
 create function grp.g_json(g grp.groups) returns jsonb language sql stable set search_path='' as $$
-  select jsonb_build_object('id',g.id,'name',g.name,'store',g.store,'phone',g.phone,'mode',g.mode,'zone_label',g.zone_label,'spot_label',g.spot_label,'ask',g.ask,'ph',g.ph,'cut',to_char(g.cut,'HH24:MI'),'arr',to_char(g.arr,'HH24:MI'),'auto',g.auto,
+  select jsonb_build_object('id',g.id,'name',g.name,'store',g.store,'phone',g.phone,'mode',g.mode,'zone_label',g.zone_label,'spot_label',g.spot_label,'ask',g.ask,'one',g.one_cup,'ph',g.ph,'cut',to_char(g.cut,'HH24:MI'),'arr',to_char(g.arr,'HH24:MI'),'auto',g.auto,
    'zones',(select coalesce(jsonb_agg(jsonb_build_object('z',zone,'s',ss) order by so),'[]') from (select zone,min(sort) so,jsonb_agg(name order by sort,id) ss from grp.spots where group_id=g.id group by zone) q)) $$;
 
 -- 客人
 create function grp.cust(a text, p jsonb, ip text) returns jsonb language plpgsql set search_path='' as $$
-declare g grp.groups; r grp.rounds; o grp.orders; d text; z text; sp text; its jsonb; cu int; am int; iv text; tx text; res jsonb;
+declare g grp.groups; r grp.rounds; o grp.orders; d text; z text; sp text; its jsonb; cu int; am int; iv text; tx text; fo text; al boolean; res jsonb;
 begin
   select * into g from grp.groups where key=p->>'g';
   if g.id is null then raise exception '這個網址不能用，請跟門市要新的'; end if;
   if length(coalesce(p->>'d',''))<20 then raise exception '請重新打開這個頁面'; end if;
-  d:=grp.sha('dev:'||(p->>'d')); r:=grp.cur(g);
+  d:=grp.sha('dev:'||(p->>'d')); r:=grp.cur(g); select phone_all into al from grp.cfg where id=1;
   if a in ('send','cancel') then
     if not grp.rate('w:'||ip,80,interval '10 minutes') then raise exception '送太多次了，請等幾分鐘再試'; end if;
     if r.id is null or r.id is distinct from (p->>'r')::bigint then raise exception '這趟已經換了，請看一下最新的截單時間再送'; end if;
@@ -112,26 +114,41 @@ begin
     iv:=p->>'inv'; if iv is null or iv not in ('紙本發票','用載具','打統編') then raise exception '還沒選發票'; end if;
     tx:=case when iv='打統編' then coalesce(p->>'tax','') else '' end;
     if iv='打統編' and tx !~ '^[0-9]{8}$' then raise exception '統一編號要 8 個數字'; end if;
+    fo:=regexp_replace(coalesce(p->>'phone',''),'[^0-9]','','g'); if fo like '8869%' then fo:='0'||substr(fo,4); end if;
+    if fo='' and (al or coalesce((p->>'pt')::boolean,false)) then raise exception '還沒填手機號碼'; end if;
+    if fo<>'' and fo !~ '^09[0-9]{8}$' then raise exception '手機號碼要 09 開頭，共 10 個數字'; end if;
     if o.id is null then
       if (select count(*) from grp.orders x where x.round_id=r.id and not x.cancelled)>=150 or (select count(*) from grp.orders x where x.round_id=r.id and x.ip=cust.ip)>=80 then raise exception '這趟單太多了，請直接打電話 %',g.phone; end if;
-      insert into grp.orders(round_id,dev,ip,zone,spot,items,cups,amount,inv,tax,pt) values (r.id,d,ip,z,sp,its,cu,am,iv,tx,coalesce((p->>'pt')::boolean,false));
+      insert into grp.orders(round_id,dev,ip,zone,spot,items,cups,amount,inv,tax,phone,pt) values (r.id,d,ip,z,sp,its,cu,am,iv,tx,fo,coalesce((p->>'pt')::boolean,false));
     else
-      update grp.orders set zone=z,spot=sp,items=its,cups=cu,amount=am,inv=iv,tax=tx,pt=coalesce((p->>'pt')::boolean,false),updated_at=now() where id=o.id;
+      update grp.orders set zone=z,spot=sp,items=its,cups=cu,amount=am,inv=iv,tax=tx,phone=fo,pt=coalesce((p->>'pt')::boolean,false),updated_at=now() where id=o.id;
     end if;
   end if;
   select * into o from grp.orders where round_id=r.id and dev=d and not cancelled;
-  res:=jsonb_build_object('ok',true,'now',extract(epoch from now())::bigint,'round',grp.rj(r),'mine',grp.oj(o),'stop',grp.stop_list(g.store),
+  res:=jsonb_build_object('ok',true,'now',extract(epoch from now())::bigint,'round',grp.rj(r),'mine',grp.oj(o),'stop',grp.stop_list(g.store),'need_phone',al,
     'old',(select coalesce(jsonb_agg(jsonb_build_object('n',rr.n,'arr',grp.hm(rr.arr),'o',grp.oj(oo)) order by rr.n),'[]') from grp.rounds rr join grp.orders oo on oo.round_id=rr.id where rr.group_id=g.id and rr.day=grp.today() and rr.id is distinct from r.id and oo.dev=d and not oo.cancelled));
   if a='load' then res:=res||jsonb_build_object('group',grp.g_json(g),'menu',grp.menu_json()); end if;
   return res;
 end $$;
+
+create table grp.skips(group_id text not null references grp.groups, zone text not null, k text not null, primary key(group_id,zone,k));
+alter table grp.skips enable row level security;
+-- 客人自己填、名單裡還沒有的櫃位（近 14 天）；大小寫和空格不同算同一個
+create function grp.nk(s text) returns text language sql immutable set search_path='' as $$ select lower(regexp_replace(s,'\s','','g')) $$;
+create function grp.news(gid text) returns jsonb language sql stable set search_path='' as $$
+  select coalesce(jsonb_agg(jsonb_build_object('z',zone,'s',spot,'c',c) order by zone,spot),'[]') from (
+    select o.zone,min(o.spot) spot,count(*) c from grp.orders o join grp.rounds r on r.id=o.round_id join grp.groups g on g.id=r.group_id
+    where g.id=gid and g.mode='pick' and not o.cancelled and r.day>grp.today()-14
+      and not exists(select 1 from grp.spots x where x.group_id=gid and x.zone=o.zone and grp.nk(x.name)=grp.nk(o.spot))
+      and not exists(select 1 from grp.skips k where k.group_id=gid and k.zone=o.zone and k.k=grp.nk(o.spot)) group by o.zone,grp.nk(o.spot)) q $$;
+revoke all on function grp.nk(text),grp.news(text) from public;
 
 -- 門市
 create function grp.s_json(s text) returns jsonb language plpgsql set search_path='' as $$
 declare g grp.groups; out jsonb:='[]'; begin
   for g in select * from grp.groups where s='*' or store=s order by sort loop
     perform grp.cur(g);
-    out:=out||jsonb_build_array(grp.g_json(g)||jsonb_build_object('stop',grp.stop_list(g.store),'rounds',(select coalesce(jsonb_agg(grp.rj(r)||jsonb_build_object(
+    out:=out||jsonb_build_array(grp.g_json(g)||jsonb_build_object('key',g.key,'news',case when s='*' then grp.news(g.id) else '[]' end,'stop',grp.stop_list(g.store),'rounds',(select coalesce(jsonb_agg(grp.rj(r)||jsonb_build_object(
       'orders',(select coalesce(jsonb_agg(grp.oj(o) order by o.id),'[]') from grp.orders o where o.round_id=r.id and not o.cancelled),
       'ticks',(select coalesce(jsonb_object_agg(k,q),'{}') from grp.ticks where round_id=r.id)) order by r.n),'[]') from grp.rounds r where r.group_id=g.id and r.day=grp.today())));
   end loop; return out; end $$;
@@ -175,9 +192,16 @@ begin
         where grp.clean(z.v->>'z',12)<>'' and grp.clean(n.v,30)<>'' on conflict do nothing;
     elsif a='o_bot' then
       t:=encode(extensions.gen_random_bytes(24),'hex'); update grp.cfg set bot_hash=grp.sha('bot:'||t),bot_at=now() where id=1; return jsonb_build_object('ok',true,'key',t);
+    elsif a='o_phone' then update grp.cfg set phone_all=(p->>'v')::boolean where id=1;
+    elsif a in ('o_spot','o_skip') then
+      select * into g from grp.groups where id=p->>'gid' and mode='pick'; h:=grp.clean(p->>'zone',12); t:=grp.clean(p->>'name',30);
+      if g.id is null or t='' or not exists(select 1 from grp.spots where group_id=g.id and zone=h) then raise exception '這個櫃位加不進去，請到老闆設定改名單'; end if;
+      if a='o_spot' then
+        insert into grp.spots(group_id,zone,name,sort) select g.id,h,t,max(sort)+1 from grp.spots where group_id=g.id and zone=h on conflict do nothing;
+      else insert into grp.skips values (g.id,h,grp.nk(t)) on conflict do nothing; end if;
     elsif a<>'o_get' then raise exception '不能做這個'; end if;
     return jsonb_build_object('ok',true,'groups',grp.s_json('*'),'pass',(select coalesce(jsonb_object_agg(store,grp.hm(set_at)),'{}') from grp.pass),
-      'links',(select jsonb_agg(jsonb_build_object('name',name,'store',store,'key',key) order by sort) from grp.groups),'bot',(select bot_at is not null from grp.cfg));
+      'links',(select jsonb_agg(jsonb_build_object('name',name,'store',store,'key',key) order by sort) from grp.groups),'bot',(select bot_at is not null from grp.cfg),'phone_all',(select phone_all from grp.cfg));
   end if;
 
   if p ? 'r' then
@@ -211,21 +235,34 @@ begin
     update grp.groups set cut=c,arr=v,auto=(p->>'auto')::boolean where id=g.id;
   elsif a not in ('s_load','s_poll') then raise exception '不能做這個'; end if;
   x:=jsonb_build_object('ok',true,'now',extract(epoch from now())::bigint,'store',s.store,'owner',s.owner,'groups',grp.s_json(s.store));
-  if a='s_load' then x:=x||jsonb_build_object('menu',grp.menu_json()); end if;
+  if a='s_load' then update grp.orders set phone='' where phone<>'' and created_at<now()-interval '7 days'; x:=x||jsonb_build_object('menu',grp.menu_json()); end if;
   return x;
 end $$;
 
+create table grp.calls(store text not null, day date not null, leased timestamptz, sent timestamptz, primary key(store,day));
+alter table grp.calls enable row level security;
+
 -- 幹部機器人來問「現在該喊什麼」。拿到的先保留 3 分鐘，喊完回報才算喊過
 create function grp.bot(a text, p jsonb, ip text) returns jsonb language plpgsql set search_path='' as $$
-declare h text; u text; r record; kd text; msgs jsonb:='[]'; tx text;
+declare h text; u text; r record; kd text; msgs jsonb:='[]'; tx text; cl time;
 begin
-  select bot_hash,store_url into h,u from grp.cfg;
+  select bot_hash,store_url,call_at into h,u,cl from grp.cfg;
   if h is null or h<>grp.sha('bot:'||coalesce(p->>'k','')) then
     return jsonb_build_object('ok',false,'m','金鑰不對'); end if;
   if a='bot_done' then
-    update grp.notices n set sent=now() from jsonb_array_elements_text(coalesce(p->'ids','[]')) i where n.round_id::text||':'||n.kind=i and n.sent is null; return jsonb_build_object('ok',true);
+    update grp.notices n set sent=now() from jsonb_array_elements_text(coalesce(p->'ids','[]')) i where n.round_id::text||':'||n.kind=i and n.sent is null;
+    update grp.calls c set sent=now() from jsonb_array_elements_text(coalesce(p->'ids','[]')) i where 'call:'||c.store||':'||c.day=i and c.sent is null; return jsonb_build_object('ok',true);
   end if;
   perform pg_advisory_xact_lock(724001);
+  -- 每天固定時間請門市去群組貼開團的話；那時候沒有在收單的群組就不提
+  if (now() at time zone 'Asia/Taipei')::time>=cl and (now() at time zone 'Asia/Taipei')::time<cl+interval '1 hour' then
+    perform grp.cur(g) from grp.groups g;
+    for r in select g.store gs,string_agg(g.name,'、' order by g.sort) names from grp.groups g join grp.rounds q on q.group_id=g.id and q.day=grp.today() where grp.is_open(q) and q.cut>now()+interval '10 minutes' group by g.store order by min(g.sort) loop
+      continue when exists(select 1 from grp.calls where store=r.gs and day=grp.today() and (sent is not null or leased>now()-interval '3 minutes'));
+      insert into grp.calls values (r.gs,grp.today(),now(),null) on conflict (store,day) do update set leased=now();
+      msgs:=msgs||jsonb_build_array(jsonb_build_object('id','call:'||r.gs||':'||grp.today(),'store',r.gs,'text',format(E'請幹部到叫飲料群組貼開團的話：%s。\n打開這頁，選群組，按「複製開團的話」就能貼：%s',r.names,u)));
+    end loop;
+  end if;
   for r in select q.*,g.name,g.store gs,grp.is_open(q) op,(select count(*) from grp.orders o where o.round_id=q.id and not o.cancelled) cnt,(select coalesce(sum(cups),0) from grp.orders o where o.round_id=q.id and not o.cancelled) cu,(select coalesce(sum(amount),0) from grp.orders o where o.round_id=q.id and not o.cancelled) am
      from grp.rounds q join grp.groups g on g.id=q.group_id where q.day=grp.today() order by q.id loop
     continue when r.cnt=0;

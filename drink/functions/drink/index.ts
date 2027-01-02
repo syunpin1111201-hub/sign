@@ -1,7 +1,7 @@
 // 群組點單的唯一入口。只認這幾個動作，價格、截單、權限都在資料庫函式 drink_api 裡判斷。
 const URL_ = Deno.env.get("SUPABASE_URL")!, KEY = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const SITE = "https://syunpin1111201-hub.github.io";
-const OK = new Set(["load","poll","send","cancel","s_in","o_in","s_out","s_load","s_poll","s_time","s_close","s_reopen","s_next","s_done","s_all","s_tick","s_stop","s_def","o_get","o_pw","o_spots","o_bot","bot","bot_done"]);
+const OK = new Set(["load","poll","send","cancel","s_in","o_in","s_out","s_load","s_poll","s_time","s_close","s_reopen","s_next","s_done","s_all","s_tick","s_stop","s_def","o_get","o_pw","o_spots","o_bot","o_phone","o_spot","o_skip","bot","bot_done"]);
 const H = { "Access-Control-Allow-Origin": SITE, "Access-Control-Allow-Headers": "content-type", "Access-Control-Allow-Methods": "POST", "Access-Control-Max-Age": "86400", "Vary": "Origin", "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" };
 const out = (b: unknown, status = 200) => new Response(JSON.stringify(b), { status, headers: H });
 const no = (m: string, s = 200) => out({ ok: false, m }, s);

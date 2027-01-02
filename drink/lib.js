@@ -14,7 +14,7 @@ const cups=a=>a.reduce((s,l)=>s+l.q,0);
 const desc=l=>[l.o,l.sw,l.ice,l.bai&&'加白玉',l.er&&'加ㄦㄦ益生菌',l.note&&'備註：'+l.note].filter(Boolean).join('、');
 const loc=o=>[o.zone,o.spot].filter(Boolean).join(' ');
 let tt;const toast=s=>{const e=$('#toast');e.textContent=s;e.hidden=false;clearTimeout(tt);tt=setTimeout(()=>e.hidden=true,2800)};
-const copyText=(v,e)=>{const no=()=>{if(e){e.focus();e.select()}toast('長按文字就能複製')};navigator.clipboard?navigator.clipboard.writeText(v).then(()=>toast('複製好了'),no):no()};
+const copyText=(v,e,see)=>{const no=()=>{if(!e&&see)e=see();if(e){e.focus();e.select()}toast('長按文字就能複製')};navigator.clipboard?navigator.clipboard.writeText(v).then(()=>toast('複製好了'),no):no()};
 const toMin=t=>+t.slice(0,2)*60+ +t.slice(3),toT=m=>{m=Math.min(m,1439);return String(m/60|0).padStart(2,'0')+':'+String(m%60).padStart(2,'0')};
 let skew=0;const nowS=()=>Date.now()/1000+skew,setNow=n=>{if(n)skew=n-Date.now()/1000};
 const nowT=()=>new Date(nowS()*1000).toLocaleTimeString('en-GB',{timeZone:'Asia/Taipei',hour:'2-digit',minute:'2-digit'});
