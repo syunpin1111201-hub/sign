@@ -4,12 +4,13 @@
 create schema grp;
 revoke all on schema grp from public;
 
-create table grp.cfg(id int primary key default 1 check (id=1), store_url text not null, bot_hash text, bot_at timestamptz, phone_all boolean not null default true);
+create table grp.cfg(id int primary key default 1 check (id=1), store_url text not null, bot_hash text, bot_at timestamptz, phone_all boolean not null default true, call_at time not null default '13:30');
 create table grp.groups(
   id text primary key, key text not null unique default translate(encode(extensions.gen_random_bytes(9),'base64'),'+/','ab'),
   name text not null, store text not null, phone text not null, mode text not null check (mode in ('pick','free')),
   zone_label text not null default '', spot_label text not null default '', ask text not null default '', ph text not null default '',
-  cut time not null default '15:00', arr time not null default '16:00', auto boolean not null default true, sort int not null default 0);
+  cut time not null default '15:00', arr time not null default '16:00', auto boolean not null default true, sort int not null default 0,
+  one_cup boolean not null default false);
 create table grp.spots(id bigserial primary key, group_id text not null references grp.groups, zone text not null, name text not null, sort int not null default 0, unique(group_id,zone,name));
 create table grp.cats(id text primary key, t text not null, s text not null default '', sort int not null);
 create table grp.menu(id int primary key, cat text not null references grp.cats, n text not null unique, p int not null, p2 int, c text not null, k text not null,
@@ -78,7 +79,7 @@ begin
 end $$;
 
 create function grp.g_json(g grp.groups) returns jsonb language sql stable set search_path='' as $$
-  select jsonb_build_object('id',g.id,'name',g.name,'store',g.store,'phone',g.phone,'mode',g.mode,'zone_label',g.zone_label,'spot_label',g.spot_label,'ask',g.ask,'ph',g.ph,'cut',to_char(g.cut,'HH24:MI'),'arr',to_char(g.arr,'HH24:MI'),'auto',g.auto,
+  select jsonb_build_object('id',g.id,'name',g.name,'store',g.store,'phone',g.phone,'mode',g.mode,'zone_label',g.zone_label,'spot_label',g.spot_label,'ask',g.ask,'one',g.one_cup,'ph',g.ph,'cut',to_char(g.cut,'HH24:MI'),'arr',to_char(g.arr,'HH24:MI'),'auto',g.auto,
    'zones',(select coalesce(jsonb_agg(jsonb_build_object('z',zone,'s',ss) order by so),'[]') from (select zone,min(sort) so,jsonb_agg(name order by sort,id) ss from grp.spots where group_id=g.id group by zone) q)) $$;
 
 -- 客人
@@ -147,7 +148,7 @@ create function grp.s_json(s text) returns jsonb language plpgsql set search_pat
 declare g grp.groups; out jsonb:='[]'; begin
   for g in select * from grp.groups where s='*' or store=s order by sort loop
     perform grp.cur(g);
-    out:=out||jsonb_build_array(grp.g_json(g)||jsonb_build_object('news',case when s='*' then grp.news(g.id) else '[]' end,'stop',grp.stop_list(g.store),'rounds',(select coalesce(jsonb_agg(grp.rj(r)||jsonb_build_object(
+    out:=out||jsonb_build_array(grp.g_json(g)||jsonb_build_object('key',g.key,'news',case when s='*' then grp.news(g.id) else '[]' end,'stop',grp.stop_list(g.store),'rounds',(select coalesce(jsonb_agg(grp.rj(r)||jsonb_build_object(
       'orders',(select coalesce(jsonb_agg(grp.oj(o) order by o.id),'[]') from grp.orders o where o.round_id=r.id and not o.cancelled),
       'ticks',(select coalesce(jsonb_object_agg(k,q),'{}') from grp.ticks where round_id=r.id)) order by r.n),'[]') from grp.rounds r where r.group_id=g.id and r.day=grp.today())));
   end loop; return out; end $$;
@@ -238,17 +239,30 @@ begin
   return x;
 end $$;
 
+create table grp.calls(store text not null, day date not null, leased timestamptz, sent timestamptz, primary key(store,day));
+alter table grp.calls enable row level security;
+
 -- 幹部機器人來問「現在該喊什麼」。拿到的先保留 3 分鐘，喊完回報才算喊過
 create function grp.bot(a text, p jsonb, ip text) returns jsonb language plpgsql set search_path='' as $$
-declare h text; u text; r record; kd text; msgs jsonb:='[]'; tx text;
+declare h text; u text; r record; kd text; msgs jsonb:='[]'; tx text; cl time;
 begin
-  select bot_hash,store_url into h,u from grp.cfg;
+  select bot_hash,store_url,call_at into h,u,cl from grp.cfg;
   if h is null or h<>grp.sha('bot:'||coalesce(p->>'k','')) then
     return jsonb_build_object('ok',false,'m','金鑰不對'); end if;
   if a='bot_done' then
-    update grp.notices n set sent=now() from jsonb_array_elements_text(coalesce(p->'ids','[]')) i where n.round_id::text||':'||n.kind=i and n.sent is null; return jsonb_build_object('ok',true);
+    update grp.notices n set sent=now() from jsonb_array_elements_text(coalesce(p->'ids','[]')) i where n.round_id::text||':'||n.kind=i and n.sent is null;
+    update grp.calls c set sent=now() from jsonb_array_elements_text(coalesce(p->'ids','[]')) i where 'call:'||c.store||':'||c.day=i and c.sent is null; return jsonb_build_object('ok',true);
   end if;
   perform pg_advisory_xact_lock(724001);
+  -- 每天固定時間請門市去群組貼開團的話；那時候沒有在收單的群組就不提
+  if (now() at time zone 'Asia/Taipei')::time>=cl and (now() at time zone 'Asia/Taipei')::time<cl+interval '1 hour' then
+    perform grp.cur(g) from grp.groups g;
+    for r in select g.store gs,string_agg(g.name,'、' order by g.sort) names from grp.groups g join grp.rounds q on q.group_id=g.id and q.day=grp.today() where grp.is_open(q) and q.cut>now()+interval '10 minutes' group by g.store order by min(g.sort) loop
+      continue when exists(select 1 from grp.calls where store=r.gs and day=grp.today() and (sent is not null or leased>now()-interval '3 minutes'));
+      insert into grp.calls values (r.gs,grp.today(),now(),null) on conflict (store,day) do update set leased=now();
+      msgs:=msgs||jsonb_build_array(jsonb_build_object('id','call:'||r.gs||':'||grp.today(),'store',r.gs,'text',format(E'請幹部到叫飲料群組貼開團的話：%s。\n打開這頁，選群組，按「複製開團的話」就能貼：%s',r.names,u)));
+    end loop;
+  end if;
   for r in select q.*,g.name,g.store gs,grp.is_open(q) op,(select count(*) from grp.orders o where o.round_id=q.id and not o.cancelled) cnt,(select coalesce(sum(cups),0) from grp.orders o where o.round_id=q.id and not o.cancelled) cu,(select coalesce(sum(amount),0) from grp.orders o where o.round_id=q.id and not o.cancelled) am
      from grp.rounds q join grp.groups g on g.id=q.group_id where q.day=grp.today() order by q.id loop
     continue when r.cnt=0;

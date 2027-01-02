@@ -18,7 +18,7 @@ const left=()=>{const m=Math.max(1,Math.ceil((R.cut_at-nowS())/60));return m>=60
 const view=()=>{const off=isOff(),my=mine;
  let h=`<div class="head ${off?'off':''}"><div class="wrap"><h1>${esc(G.name)}點飲料</h1><p class="who">八曜和茶 ${esc(G.store)}門市</p>
  ${R?`<div class="times num"><div><span>截單</span><b>${off?'已截單':R.cut}</b></div><div><span>大約送到</span><b>${R.arr}</b></div></div>`:''}
- <p class="left" id="left">${!R?'今天還沒開始收單':off?(my?'這趟已截單，飲料準備中':'這趟已截單'):`還有 ${left()}，一杯也送`}</p></div></div>`;
+ <p class="left" id="left">${!R?'今天還沒開始收單':off?(my?'這趟已截單，飲料準備中':'這趟已截單'):`還有 ${left()}${G.one?'，一杯也送':''}`}</p></div></div>`;
  if(my&&!ed)h+=`<section class="mine"><div class="wrap"><h2>${off?'你的單，準備中':'你的單已送出'}</h2><p>${esc(loc(my))}，${my.at} 送出${my.upd?`，${my.upd} 改過`:''}</p>${lines(my.items)}<div class="sum num"><span>${my.cups} 杯</span><span>${my.amt} 元</span></div><p class="small">${esc(my.inv)}${my.tax?' '+esc(my.tax):''}${my.pt?'、要集點':''}${my.phone?'，手機 '+esc(my.phone):''}。送到時再付款。</p>
  ${off||my.done?`<p class="mt">${off?'已經不能改了':'門市已經在打這張單了'}，有急事請打電話 <a href="tel:${esc(G.phone)}">${esc(G.phone)}</a>。</p>`:`<div class="row2"><button class="btn" data-a="edit" type="button">修改</button><button class="btn alt" data-a="cancel" type="button">取消這張單</button></div><p class="small mt">${R.cut} 截單前都可以改，門市可能會提早截單。</p>`}</div></section>`;
  if(!my&&off)h+=`<section><div class="wrap"><h2>${R?'晚了一步，這趟收單結束了':'今天還沒開始收單'}</h2><p>門市開下一趟時，同一個網址就可以點，不用換連結。急著要可以打電話 <a href="tel:${esc(G.phone)}">${esc(G.phone)}</a>。</p></div></section>`;
@@ -105,7 +105,7 @@ document.addEventListener('change',ev=>{const e=ev.target,i=e.id;
 /* 每 20 秒看一次截單有沒有改；正在打字時不重畫 */
 let last='';
 const poll=async()=>{if(!G||busy)return;const j=await call('poll');if(!j.ok||busy)return;take(j);tick()};
-const tick=()=>{if(!G)return;const s=sig();if(s!==last&&!typing()){last=s;if(isOff()&&$('#dl').open&&!mine){shut();toast('這趟剛剛截單了')}draw()}else if(!isOff()){const e=$('#left');if(e)e.textContent=`還有 ${left()}，一杯也送`}};
+const tick=()=>{if(!G)return;const s=sig();if(s!==last&&!typing()){last=s;if(isOff()&&$('#dl').open&&!mine){shut();toast('這趟剛剛截單了')}draw()}else if(!isOff()){const e=$('#left');if(e)e.textContent=`還有 ${left()}${G.one?'，一杯也送':''}`}};
 setInterval(()=>{if(!document.hidden)poll()},20000);setInterval(tick,5000);
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)poll()});
 const msg=(t,p,btn)=>{$('#cust').innerHTML=`<div class="head"><div class="wrap"><h1>${esc(t)}</h1></div></div><section><div class="wrap"><p>${esc(p)}</p>${btn?'<button class="btn mt" type="button" data-a="reload">再試一次</button>':''}</div></section>`};

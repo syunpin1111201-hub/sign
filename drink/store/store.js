@@ -1,7 +1,7 @@
 'use strict';
 {
 const TK='drink_store_t',root=new URL('../',location.href).href;
-let T=mem.get(TK),me=null,GS=[],gid=mem.get('drink_store_g'),tab='i',tr={},set=null,busy=false,pend=0;
+let T=mem.get(TK),me=null,GS=[],gid=mem.get('drink_store_g'),tab='i',tr={},set=null,busy=false,pend=0,seeMsg=false;
 const call=(a,b)=>api(a,{t:T,...b});
 const G=()=>GS.find(g=>g.id===gid)||GS[0];
 const shown=()=>{const r=G().rounds;return r.find(x=>x.id===tr[gid])||r.at(-1)};
@@ -24,7 +24,7 @@ const view=()=>{const g=G(),t=shown();let h=top();
  <div class="figs num"><div><b>${sumC(all)}</b><span>杯</span></div><div><b>${sumA(all)}</b><span>元</span></div><div><b>${all.length}</b><span>張單</span></div><div><b>${dn}/${all.length}</b><span>已打肚肚</span></div></div>
  ${g.rounds.length>1?`<div class="trips">${g.rounds.map(x=>`<button type="button" data-tr="${x.id}" aria-pressed="${x===t}">第 ${x.n} 趟，${x.arr} 送</button>`).join('')}</div>`:''}</div></div>`;
  if(last)h+=`<section class="place"><div class="wrap">${off?`<h2>這趟已截單</h2><label class="lab" for="gm">貼到 LINE 群組的話</label><textarea id="gm" class="fld" rows="2" readonly>這趟已經截單囉，飲料大約 ${t.arr} 送到，謝謝大家。</textarea><button class="btn tea mt" type="button" data-a="copyMsg">複製這段話</button><div class="row2"><button class="btn" type="button" data-a="askNext">開下一趟</button><button class="btn alt" type="button" data-a="reopen">這趟再收一下</button></div><p class="small mt">開下一趟後，客人用同一個網址就能再點，單子分開算。</p>`
-  :`<div class="ctl"><label><span class="lab" style="margin-top:0">截單時間</span><input id="cut" class="fld" type="time" value="${t.cut}"></label><label><span class="lab" style="margin-top:0">大約送到</span><input id="arr" class="fld" type="time" value="${t.arr}"></label><button class="btn" type="button" data-a="askClose" style="grid-column:1/-1">現在就截單</button></div><p class="small mt">改時間只影響這一趟。按截單後，客人馬上不能再點、不能改。</p>`}</div></section>`;
+  :`<div class="ctl"><label><span class="lab" style="margin-top:0">截單時間</span><input id="cut" class="fld" type="time" value="${t.cut}"></label><label><span class="lab" style="margin-top:0">大約送到</span><input id="arr" class="fld" type="time" value="${t.arr}"></label><button class="btn" type="button" data-a="askClose" style="grid-column:1/-1">現在就截單</button></div><p class="small mt">改時間只影響這一趟。按截單後，客人馬上不能再點、不能改。</p>`}</div></section>${off?'':msgBox(g,t)}`;
  h+=newSpots(g);
  const TB=[['i','合併總單'],['s','依櫃位'],['t','文字單'],['x','今天沒賣']];
  h+=`<div class="wrap" style="padding-bottom:30px"><div class="tabs" role="tablist">${TB.map(([k,n])=>`<button type="button" role="tab" data-tab="${k}" aria-selected="${tab===k}">${n}</button>`).join('')}</div>`;
@@ -38,6 +38,13 @@ const view=()=>{const g=G(),t=shown();let h=top();
   ${sp.length?`<h2 style="margin-top:26px">單獨打，${sp.length} 張</h2><p class="small">用載具、打統編、要集點的要自己一張，沒有算進上面。</p><div class="grid">${sp.map(card).join('')}</div>`:''}<div class="sum num"><span>全部打完對一下：${sumC(all)} 杯</span><span>${sumA(all)} 元</span></div><button class="btn tea mt" type="button" data-a="allDone" ${off?'':'disabled'}>整趟都打進肚肚了</button>`}
  return h+'</div>'+foot()};
 const foot=()=>`<div class="wrap" style="padding-bottom:40px"><button class="lnk small" type="button" data-a="out">登出</button></div>`;
+/* 貼到叫飲料群組的話，網址和時間照這一趟帶 */
+const part=h=>h<5?'凌晨':h<12?'上午':h<13?'中午':h<18?'下午':'晚上';
+const say=(t,ref)=>{const h=+t.slice(0,2),m=+t.slice(3),p=part(h);return(ref&&part(+ref.slice(0,2))===p?'':p+' ')+`${h>12?h-12:h||12} 點${m===30?'半':m?` ${m} 分`:''}`};
+const url=g=>root+'?g='+g.key;
+const openMsg=(g,t)=>`大家好，今天的飲料${t.n>1?'再開一趟':'開始點'}囉！\n\n點這裡選飲料：${url(g)}\n\n${say(t.cut)}結單，大約 ${say(t.arr,t.cut)}送到你的${g.spot_label}${g.one?'，一杯也送':''}。\n${g.mode==='pick'?`選好${g.spot_label}跟飲料`:`填好${g.id==='jg'?'店名和門牌':'攤位在哪'}，選好飲料`}按送出就好，送到再付錢。`;
+const lastMsg=(g,t)=>`${say(t.cut)}就結單囉，還沒點的快來！\n\n點這裡選飲料：${url(g)}\n\n${say(t.cut,t.cut)}一到我們就開始做，大約 ${say(t.arr,t.cut)}送到。`;
+const msgBox=(g,t)=>`<section><div class="wrap"><h2>貼到${esc(g.name)}群組</h2><div class="row2" style="margin-top:0"><button class="btn tea" type="button" data-a="copyOpen">複製開團的話</button><button class="btn alt" type="button" data-a="copyLast">複製快結單的話</button></div><button class="lnk small" type="button" data-a="seeMsg">${seeMsg?'收起來':'先看內容'}</button>${seeMsg?`<label class="lab" for="m1">開團</label><textarea id="m1" class="fld msg" rows="7" readonly>${esc(openMsg(g,t))}</textarea><label class="lab" for="m2">結單前 30 分鐘左右再貼一次</label><textarea id="m2" class="fld msg" rows="6" readonly>${esc(lastMsg(g,t))}</textarea>`:''}</div></section>`;
 const newSpots=g=>me.owner&&g.news&&g.news.length?`<section><div class="wrap"><h2>客人自己填的${esc(g.spot_label)}</h2><p class="small">按一下就加進名單，下次大家直接點，不用再打。</p>${g.news.map((n,i)=>`<div class="nw"><b>${esc(n.z)} ${esc(n.s)}</b><button class="btn tea" type="button" data-add="${i}" data-gid="${esc(g.id)}">加進名單</button><button class="lnk small" type="button" data-skip="${i}" data-gid="${esc(g.id)}">不用</button></div>`).join('')}</div></section>`:'';
 const nextForm=()=>{const b=Math.min(1380,Math.ceil((toMin(nowT())+60)/10)*10),g=G(),d=toMin(g.cut)>toMin(nowT())&&!g.rounds.length;return`<h2>${g.rounds.length?`開第 ${g.rounds.at(-1).n+1} 趟`:'開始收單'}</h2><div class="ctl" style="grid-template-columns:1fr 1fr"><label><span class="lab">截單時間</span><input id="nc" class="fld" type="time" value="${d?g.cut:toT(b)}"></label><label><span class="lab">大約送到</span><input id="na" class="fld" type="time" value="${d?g.arr:toT(b+60)}"></label></div><button class="btn mt" type="button" data-a="next">開始收單</button>`};
 /* 老闆設定 */
@@ -73,6 +80,8 @@ const A={again:start,close:shut,
  askNext(){show(nextForm()+'<button class="btn alt mt" type="button" data-a="close">先不要</button>')},
  async next(){const b={gid:G().id,cut:$('#nc').value,arr:$('#na').value};if(!b.cut||!b.arr)return toast('時間還沒填');shut();const j=await act('s_next',b);if(j){delete tr[gid];draw();scrollTo(0,0);toast(`第 ${last1().n} 趟開始收單`)}},
  allDone(){act('s_all',{r:shown().id},'整趟都標成打好了')},
+ seeMsg(){seeMsg=!seeMsg;draw()},
+ copyOpen(){copyText(openMsg(G(),last1()),$('#m1'),()=>{seeMsg=true;draw();return $('#m1')})},copyLast(){copyText(lastMsg(G(),last1()),$('#m2'),()=>{seeMsg=true;draw();return $('#m2')})},
  copyMsg(){copyText($('#gm').value,$('#gm'))},copy(){copyText($('#out').value,$('#out'))},
  async openSet(){const j=await call('o_get');if(!j.ok)return fail(j);set={g:set?.g,pass:j.pass,links:j.links,bot:j.bot,phone_all:j.phone_all};take(j);draw();scrollTo(0,0)},
  async saveSpots(){const z=[...document.querySelectorAll('[data-zone]')].map(e=>({z:e.dataset.zone,s:e.value.split('\n').map(x=>x.trim()).filter(Boolean)}));const n=$('#znew').value.trim();if(n)z.push({z:n,s:$('#znews').value.split('\n').map(x=>x.trim()).filter(Boolean)});await act('o_spots',{gid:set.g,zones:z},'名單存好了')},
