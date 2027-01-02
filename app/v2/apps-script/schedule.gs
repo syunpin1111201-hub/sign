@@ -234,6 +234,12 @@ function firstRun() {
   annFiles_();
 }
 
+/** 換版前搬舊資料用：把整理好的檔案（代號放在指令碼屬性 OLD_FILE）送進資料庫。可以重跑，新版自己填的不會被蓋掉 */
+function oldLoad() {
+  var P = PropertiesService.getScriptProperties(), j = JSON.parse(DriveApp.getFileById(P.getProperty('OLD_FILE')).getBlob().getDataAsString('UTF-8'));
+  ['rev', 'dep', 'waste'].forEach(function (k) { Logger.log(k + ' ' + JSON.stringify(rpc_('old_put', { p_key: P.getProperty('REC_KEY'), p_kind: k, p_rows: j[k] }))); });
+}
+
 /** 先拿掉這支自己裝過的同名觸發，再裝一個，重跑不會變兩個 */
 function trigger_(fn, minutes) {
   ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === fn) ScriptApp.deleteTrigger(t); });
