@@ -119,7 +119,7 @@ begin
   if e.system_role = '老闆' then
     r := r || jsonb_build_object(
       'talk', (select count(*) from reviews x where x.submitted_at is not null and x.signed_at is null and not x.from_old),
-      'leadleft', _lead_left(),
+      'leadleft', _lead_left(), 'loanauto', _home_loanauto(),
       'wsign', (select count(*) from lead_reviews x where x.asked_at is not null and x.signed_at is null),
       'anno', (select count(*) from announcement_people p join announcements x on x.id = p.ann_id join employees w on w.id = p.employee_id
         where p.signed_at is null and x.voided_at is null and x.closed_at is null and w.status <> '離職'),

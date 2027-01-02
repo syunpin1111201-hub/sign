@@ -79,7 +79,7 @@ function loadHome() {
       const v = r.v; L.mine = { v: v.mine }; L.slip = v.slip;
       SH.me = { ...SH.me, [ym]: { v: v.me.filter(x => x.date < nx) }, [nx]: { v: v.me.filter(x => x.date >= nx) } };
       Object.keys(v.stores || {}).forEach(k => { SH[k] = { ...SH[k], [ym]: { v: v.stores[k].shift } }; });
-      L.job = v.job; L.lb = v.lb; L.rev = v.rev; L.ann = v.ann; L.kao = v.kao; L.talk = v.talk; L.anno = v.anno; L.chg = v.chg; L.wsign = v.wsign; L.leadleft = v.leadleft; ['exam', 'owe', 'lv', 'exams', 'clash', 'trial', 'owetodo', 'tea', 'duty', 'dutyin', 'punch', 'wk', 'visit', 'punchleft'].forEach(k => { L[k] = v[k]; });
+      L.job = v.job; L.lb = v.lb; L.rev = v.rev; L.ann = v.ann; L.kao = v.kao; L.talk = v.talk; L.anno = v.anno; L.chg = v.chg; L.wsign = v.wsign; L.leadleft = v.leadleft; L.loanauto = v.loanauto; ['exam', 'owe', 'lv', 'exams', 'clash', 'trial', 'owetodo', 'tea', 'duty', 'dutyin', 'punch', 'wk', 'visit', 'punchleft'].forEach(k => { L[k] = v[k]; });
       L.res = v.stores ? Object.fromEntries(Object.keys(v.stores).map(k => [k, v.stores[k].res])) : null;
       L.loans = v.loans; L.slips = v.slips; L.todo = v.todo ? { v: v.todo } : {};
       L.skill = v.skill && v.skill.some(x => x.s) ? { v: v.skill } : { soon: 1 };
@@ -208,6 +208,7 @@ function homeBoss() {
     const wait = L.filter(x => x.signed && !x.paid), cnt = k => wait.filter(x => x.store === k).length;
     if (wait.length) rows.push(row('coin', 'tea', '借支簽好了', per(0, k => cnt(k) ? `${k} ${cnt(k)} 筆` : '') + '，等你確認匯款', wait.length + ' 筆', 'loan', 1));
   }
+  const LA = D.loanauto; if (LA) rows.push(row('coin', LA.bad ? 'red' : 'tea', LA.bad ? '借支自動扣沒成功' : '借支扣好了', LA.bad ? '一筆都還沒扣，點進去再扣一次' : `${+LA.p.slice(5)} 月的 ${LA.n} 筆，共 ${money(LA.total)} 元`, LA.bad ? '要處理' : '看清單', 'loan', LA.bad));
   const LL = D.leadleft; if (LL && LL.n) rows.push(row('star', 'tea', '打幹部考核', `${+LL.p.slice(5)} 月期：` + [LL.lead && `幹部考核 ${LL.lead} 位`, LL.res && `儲備的員工考核 ${LL.res} 位`].filter(Boolean).join('、') + '還沒打', LL.n + ' 位', LL.lead ? 'kaolead' : 'kao', 1));
   const wk = D.wk; if (wk && (wk.help || wk.miss)) rows.push(row('send', 'sky', '幹部週報', [wk.help && `${wk.help} 件需要協助，等你回`, wk.miss && `${wk.miss} 位上週還沒交`].filter(Boolean).join('、'), wk.help ? wk.help + ' 件' : wk.miss + ' 位', 'weekb', 1));
   if (D.talk) rows.push(row('star', 'blue', '考核還沒談', '幹部打好了，談完在你手機簽', D.talk + ' 位', 'kao', 1));

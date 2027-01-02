@@ -1,4 +1,4 @@
-// 借支自動扣款（貼到「老闆機器人」專案）
+// 不用裝這份（2027-01-03）：自動扣改由資料庫自己做，見 sql/loan_auto.sql。留著只是紀錄
 // 需要「指令碼屬性」已設定 SUPA_URL、SUPA_SERVICE_KEY（與 loanNotifyTick 相同）
 // 專案時區請設為 Asia/Taipei
 
