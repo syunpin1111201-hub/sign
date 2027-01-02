@@ -61,7 +61,7 @@
 .lstat > div{background:#F1F4F8;border-radius:12px;padding:12px 14px}
 .lstat > .hl{background:#FAC775}
 .lstat .k{font-size:13px;color:#555}
-.lstat .v{font-size:21px;font-weight:500;margin-top:2px}
+.lstat .v{display:block;font-size:21px;font-weight:500;margin-top:2px}
 .lcard{background:#fff;border:1px solid #E6E6E6;border-radius:14px;padding:14px 16px;margin:0 auto 10px;max-width:460px;box-shadow:none}
 .lsum{display:flex;justify-content:space-between;align-items:baseline;gap:8px}
 .lamt{font-size:17px;font-weight:500;white-space:nowrap}
@@ -71,6 +71,9 @@
 .lav{width:36px;height:36px;border-radius:50%;background:#EEF3F9;color:#185FA5;display:flex;align-items:center;justify-content:center;font-weight:500;flex-shrink:0}
 .ltag{display:inline-block;font-size:12px;border-radius:6px;padding:2px 8px;margin-left:6px;background:#EEF3F9;color:#185FA5}
 .ltag.fq{background:#FAC775;color:#1a1a1a}
+.lmon{display:flex;align-items:center;justify-content:space-between;margin:0 0 10px}.lmon button{width:44px;height:44px;border-radius:12px;border:1px solid #DCE4EE;background:#fff;font-size:22px;color:#185FA5;padding:0;text-align:center}.lmon button:disabled{opacity:.3}#loanErr:empty{display:none}
+.lper{display:flex;justify-content:space-between;gap:10px;margin-top:8px;font-size:15px;color:#555}.lper b{color:#1a1a1a;font-weight:500}
+.lact summary{color:#185FA5;font-size:14px;line-height:40px;cursor:pointer}.lbtn{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:4px 0 8px}#pg-mod .lbtn input{flex:1 1 130px;width:auto;min-width:0;margin:0}
 </style>
 </head>
 <body>
@@ -284,102 +287,104 @@ function addMonths(ym, n) {
   const [y, m] = ym.split('-').map(Number), t = y * 12 + (m - 1) + n;
   return Math.floor(t / 12) + '-' + String(t % 12 + 1).padStart(2, '0');
 }
-var LOAN_PERSON = null;
+var LOAN_PERSON = null, LOAN_ST = '', LOAN_M = '';
+// 兩店一起看：老闆一次讀兩間，要只看一間再按篩選。每一筆都帶門市
+const loanStores = () => isOwner() ? ['熱河', '鳳山中山'] : [ME.store];
+const loanMoney = n => Number(n || 0).toLocaleString('en-US');
+const ymTxt = ym => `${+ym.slice(5)} 月`;
+const stTag = st => `<span class="ltag">${esc(st)}</span>`;
+function loanFetch(period) {
+  return Promise.all(loanStores().map(st => Promise.all([
+    rpc('loan_list', { p_token: ME.token, p_store: st }),
+    rpc('loan_schedule_list', { p_token: ME.token, p_store: st, p_period: period })
+  ]).then(([rows, sched]) => ({ rows: rows.map(r => ({ ...r, store: st })), sched: sched.map(r => ({ ...r, store: st })) }))))
+    .then(a => ({ rows: a.flatMap(x => x.rows), sched: a.flatMap(x => x.sched) }));
+}
+const loanChips = () => isOwner() ? `<div class="cs" style="margin-bottom:12px">${[['', '兩店'], ['熱河', '熱河'], ['鳳山中山', '鳳山中山']].map(([v, t]) => `<button class="c" aria-pressed="${LOAN_ST === v}" data-lst="${v}">${t}</button>`).join('')}</div>` : '';
+const loanWire = (el, again) => el.querySelectorAll('[data-lst]').forEach(b => b.onclick = () => { LOAN_ST = b.dataset.lst; again(); });
 function loadLoan() {
   if (SUB === '新增借支') return renderLoanNew();
   if (SUB === '扣款清單') return loadDeduct();
-  if (LOAN_PERSON) return loadPersonDetail(LOAN_PERSON.id, LOAN_PERSON.name);
-  const el = $('loanView'), store = storeFilter(), period = today().slice(0, 7);
-  const f = n => Number(n || 0).toLocaleString('en-US');
-  el.innerHTML = `<div class="sec"><span>借支總表・${esc(store)}</span></div><div class="sub">載入中…</div>`;
-  Promise.all([
-    rpc('loan_list', { p_token: ME.token, p_store: store }),
-    rpc('loan_schedule_list', { p_token: ME.token, p_store: store, p_period: period })
-  ])
-    .then(([rows, sched]) => {
-      const open = rows.filter(r => r.status === '進行中' && r.disbursed_at);
-      const waiting = rows.filter(r => r.status === '進行中' && !r.disbursed_at);
-      const empOf = {};
-      rows.forEach(r => { empOf[r.id] = r.employee_id; });
-      const people = {};
-      open.forEach(r => {
-        const p = people[r.employee_id] || (people[r.employee_id] = { id: r.employee_id, name: r.name, bal: 0, n: 0, due: 0, overdue: 0 });
-        p.bal += r.balance; p.n++;
-      });
-      sched.filter(s => s.status === '待扣').forEach(s => {
-        const p = people[empOf[s.loan_id]];
-        if (!p) return;
-        p.due += s.planned_amount;
-        if (s.due_period < period) p.overdue += s.planned_amount;
-      });
-      const list = Object.values(people).sort((a, b) => b.bal - a.bal);
-      const owed = list.reduce((s, p) => s + p.bal, 0);
-      const due = list.reduce((s, p) => s + p.due, 0);
-      const overdue = list.reduce((s, p) => s + p.overdue, 0);
-      const waitCard = r => `<div class="lcard"><div class="lsum"><b>${esc(r.name)}</b><span class="lamt">${f(r.amount)} 元</span></div>`
-        + `<div class="lmut">${esc(r.kind)}借支 · ${esc(r.sign_state)} · 借出日 ${esc(String(r.created_at || '').slice(0, 10))}</div>`
-        + (isOwner() && r.sign_state === '已簽名' ? `<div style="margin-top:10px"><button class="btn small" data-disburse="${r.id}" data-name="${esc(r.name)}">確認已匯款</button></div>` : '')
-        + '</div>';
-      const peopleHtml = list.map(p => `<div class="lrow" role="button" tabindex="0" data-person="${esc(p.id)}" data-name="${esc(p.name)}" style="cursor:pointer"><div class="lav">${esc(p.name.slice(0, 1))}</div>`
-        + `<div style="flex:1;min-width:0"><div class="lsum"><b>${esc(p.name)}</b><span class="lamt">${f(p.bal)} 元</span></div>`
-        + `<div class="lmut">${p.n} 筆借支 · ${period} 應扣 ${f(p.due)} 元${p.overdue ? ' · 逾期 ' + f(p.overdue) + ' 元' : ''}</div></div></div>`).join('');
-      el.innerHTML = `<div class="sec"><span>借支總表・${esc(store)}</span></div>`
-        + `<div class="err" id="loanErr"></div>`
-        + `<div class="lstat"><div><div class="k">總欠</div><div class="v">${f(owed)} 元</div></div><div><div class="k">欠款人數</div><div class="v">${list.length} 人</div></div>`
-        + `<div class="hl"><div class="k">${period} 應扣</div><div class="v">${f(due)} 元</div></div><div><div class="k">扣完後還剩</div><div class="v">${f(owed - due)} 元</div></div></div>`
-        + `<div class="lmut" style="margin:0 2px 14px">每月 10 號自動扣款 · 逾期未扣 ${f(overdue)} 元</div>`
-        + (waiting.length ? `<div class="lbl">待簽名／待匯款（未匯款不扣款）</div>` + waiting.map(waitCard).join('') : '')
-        + (list.length ? `<div class="lbl">欠款人員（點名字看明細）</div><div class="lcard" style="padding:0;overflow:hidden">${peopleHtml}</div>` : '<div class="sub">目前沒有進行中的借支</div>');
-      el.querySelectorAll('[data-disburse]').forEach(b => b.onclick = () => loanDisburse(b.dataset.disburse, b.dataset.name));
-      el.querySelectorAll('[data-person]').forEach(b => {
-        const go = () => { LOAN_PERSON = { id: b.dataset.person, name: b.dataset.name }; loadLoan(); };
-        b.onclick = go;
-        b.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } };
-      });
-    })
+  if (LOAN_PERSON) return loadPersonDetail(LOAN_PERSON.id, LOAN_PERSON.name, LOAN_PERSON.store);
+  const el = $('loanView'), now = today().slice(0, 7), period = LOAN_M && LOAN_M > now ? LOAN_M : now, f = loanMoney;
+  el.innerHTML = `<div class="sec"><span>借支總表</span></div><div class="sub">載入中…</div>`;
+  loanFetch(period).then(d => { if (SUB === '借支總表' && !LOAN_PERSON) drawLoan(d, period, now); })
     .catch(e => { el.innerHTML = `<div class="sec"><span>借支總表</span></div><div class="err">${esc(loanErrText(e))}</div>`; });
 }
-function loadPersonDetail(empId, name) {
-  const el = $('loanView'), store = storeFilter(), period = today().slice(0, 7);
-  const f = n => Number(n || 0).toLocaleString('en-US');
+function drawLoan(d, period, now) {
+  const el = $('loanView'), f = loanMoney, mine = r => !LOAN_ST || r.store === LOAN_ST;
+  const rows = d.rows.filter(mine), open = rows.filter(r => r.status === '進行中' && r.disbursed_at), waiting = rows.filter(r => r.status === '進行中' && !r.disbursed_at);
+  const keyOf = {}, people = {};
+  open.forEach(r => {
+    const k = r.store + r.employee_id, p = people[k] || (people[k] = { id: r.employee_id, name: r.name, store: r.store, bal: 0, n: 0, due: 0, overdue: 0, upto: 0 });
+    keyOf[r.id] = k; p.bal += r.balance; p.n++;
+  });
+  // 這個月：含之前還沒扣的；看以後的月份：只算那個月
+  d.sched.filter(s => s.status === '待扣').forEach(s => {
+    const p = people[keyOf[s.loan_id]]; if (!p) return;
+    p.upto += s.planned_amount;
+    if (period === now || s.due_period === period) p.due += s.planned_amount;
+    if (s.due_period < now) p.overdue += s.planned_amount;
+  });
+  const list = Object.values(people).sort((a, b) => b.bal - a.bal), sum = k => list.reduce((s, p) => s + p[k], 0);
+  const wait = r => `<div class="lcard"><div class="lsum"><span><b>${esc(r.name)}</b>${stTag(r.store)}</span><span class="lamt">${f(r.amount)} 元</span></div>`
+    + `<div class="lmut">${esc(r.kind)}借支 · ${esc(r.sign_state)} · 借出日 ${esc(String(r.created_at || '').slice(0, 10))}</div>`
+    + (isOwner() && r.sign_state === '已簽名' ? `<div style="margin-top:10px"><button class="btn small" data-disburse="${r.id}" data-name="${esc(r.name)}">確認已匯款</button></div>` : '') + '</div>';
+  const person = p => `<div class="lrow" role="button" tabindex="0" data-person="${esc(p.id)}" data-name="${esc(p.name)}" data-st="${esc(p.store)}" style="cursor:pointer"><div class="lav">${esc(p.name.slice(-1))}</div>`
+    + `<div style="flex:1;min-width:0"><div class="lsum"><span><b>${esc(p.name)}</b>${stTag(p.store)}</span><span class="lamt">${f(p.bal)} 元</span></div>`
+    + `<div class="lmut">${p.n} 筆 · ${ymTxt(period)}應扣 ${f(p.due)} 元${p.overdue ? ` · <b style="color:var(--red)">過期沒扣 ${f(p.overdue)} 元</b>` : ''}</div></div></div>`;
+  el.innerHTML = `<div class="sec"><span>借支總表</span></div>` + loanChips() + `<div class="err" id="loanErr"></div>`
+    + `<div class="lmon"><button data-lm="-1" aria-label="前一個月"${period === now ? ' disabled' : ''}>‹</button><b>${period.slice(0, 4)} 年 ${ymTxt(period)}</b><button data-lm="1" aria-label="下一個月">›</button></div>`
+    + `<div class="lstat"><div><div class="k">總欠</div><div class="v">${f(sum('bal'))} 元</div></div><div><div class="k">欠款人數</div><div class="v">${list.length} 人</div></div>`
+    + `<div class="hl"><div class="k">${ymTxt(period)}應扣</div><div class="v">${f(sum('due'))} 元</div></div><div><div class="k">扣完後還剩</div><div class="v">${f(sum('bal') - sum('upto'))} 元</div></div></div>`
+    + `<div class="lmut" style="margin:0 2px 14px">${!LOAN_ST && isOwner() ? loanStores().map(st => { const L = list.filter(p => p.store === st); return `${st}：欠 ${f(L.reduce((s, p) => s + p.bal, 0))}，應扣 ${f(L.reduce((s, p) => s + p.due, 0))}`; }).join('<br>') + '<br>' : ''}每月 10 號扣${sum('overdue') ? ` · 過期沒扣 ${f(sum('overdue'))} 元` : ''}</div>`
+    + (waiting.length ? `<div class="lbl">待簽名／待匯款（未匯款不扣款）</div>` + waiting.map(wait).join('') : '')
+    + (list.length ? `<div class="lbl">欠款人員（點名字看明細）</div><div class="lcard" style="padding:0;overflow:hidden">${list.map(person).join('')}</div>` : '<div class="sub">目前沒有進行中的借支</div>');
+  loanWire(el, () => drawLoan(d, period, now));
+  el.querySelectorAll('[data-lm]').forEach(b => b.onclick = () => { LOAN_M = addMonths(period, +b.dataset.lm); loadLoan(); });
+  el.querySelectorAll('[data-disburse]').forEach(b => b.onclick = () => loanDisburse(b.dataset.disburse, b.dataset.name));
+  el.querySelectorAll('[data-person]').forEach(b => {
+    const go = () => { LOAN_PERSON = { id: b.dataset.person, name: b.dataset.name, store: b.dataset.st }; loadLoan(); scrollTo(0, 0); };
+    b.onclick = go;
+    b.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } };
+  });
+}
+function loadPersonDetail(empId, name, st) {
+  const el = $('loanView'), period = today().slice(0, 7), f = loanMoney;
   el.innerHTML = `<div class="sec"><span>${esc(name)}</span></div><div class="sub">載入中…</div>`;
-  rpc('loan_person_detail', { p_token: ME.token, p_store: store, p_employee_id: empId })
+  rpc('loan_person_detail', { p_token: ME.token, p_store: st, p_employee_id: empId })
     .then(d => {
-      const open = d.loans.filter(l => l.status === '進行中' && l.disbursed);
-      const active = d.loans.filter(l => l.status === '進行中');
-      const done = d.loans.filter(l => l.status === '已還清');
-      const owed = open.reduce((s, l) => s + l.balance, 0);
-      const dueNow = d.schedule.filter(s => s.status === '待扣' && s.due <= period).reduce((s, x) => s + x.amount, 0);
-      const nextOf = {};
-      d.schedule.filter(s => s.status === '待扣').sort((a, b) => String(a.due).localeCompare(String(b.due)))
-        .forEach(s => { if (!nextOf[s.loan_id]) nextOf[s.loan_id] = s.due; });
+      if (!LOAN_PERSON || LOAN_PERSON.id !== empId) return;
+      const active = d.loans.filter(l => l.status === '進行中'), done = d.loans.filter(l => l.status === '已還清');
+      const owed = active.filter(l => l.disbursed).reduce((s, l) => s + l.balance, 0);
+      const wait = d.schedule.filter(s => s.status === '待扣').sort((a, b) => String(a.due).localeCompare(String(b.due)) || a.id - b.id), past = d.schedule.filter(s => s.status === '已扣').sort((a, b) => String(b.due).localeCompare(String(a.due)));
+      const dueNow = wait.filter(s => s.due <= period).reduce((s, x) => s + x.amount, 0);
+      const byId = {}, nextOf = {};
+      d.loans.forEach(l => { byId[l.id] = l; });
+      wait.forEach(s => { if (!nextOf[s.loan_id]) nextOf[s.loan_id] = s; });
       const loanCard = l => {
-        const paid = Math.max(0, l.amount - l.balance);
-        const pct = l.amount ? Math.min(100, Math.round(paid * 100 / l.amount)) : 0;
-        const st = l.status === '已還清' ? '<span class="ltag">已還清</span>' : (l.disbursed ? '<span class="ltag fq">進行中</span>' : '<span class="ltag fq">尚未匯款</span>');
-        return `<div class="lcard"><div class="lsum"><span><b>${esc(l.kind)}借支</b>${st}</span><span class="lamt">剩 ${f(l.balance)} 元</span></div>`
-          + `<div class="lmut">借 ${f(l.amount)} 元 · 已還 ${f(paid)} 元 · ${l.kind === '分期' ? '每月扣 ' + f(l.monthly) + ' 元' : '發薪時依安排扣款'}</div>`
+        const paid = Math.max(0, l.amount - l.balance), pct = l.amount ? Math.min(100, Math.round(paid * 100 / l.amount)) : 0, nx = nextOf[l.id];
+        const tag = l.status === '已還清' ? '<span class="ltag">已還清</span>' : (l.disbursed ? '<span class="ltag fq">進行中</span>' : '<span class="ltag fq">尚未匯款</span>');
+        return `<div class="lcard"><div class="lsum"><span><b>${esc(l.kind)}借支</b>${tag}</span><span class="lamt">剩 ${f(l.balance)} 元</span></div>`
+          + `<div class="lmut">${esc(l.created)} 借 ${f(l.amount)} 元 · 已還 ${f(paid)} 元</div>`
           + `<div style="height:8px;background:#EEF3F9;border-radius:6px;margin:8px 0;overflow:hidden"><div style="height:100%;width:${pct}%;background:#FAC775"></div></div>`
-          + `<div class="lmut">${l.status === '已還清' ? '' : (nextOf[l.id] ? '<b>下次扣款 ' + esc(nextOf[l.id]) + '</b> · ' : '<b>尚未排定扣款月</b> · ')}借出日 ${esc(l.created)}${l.note ? ' · ' + esc(l.note) : ''}</div></div>`;
+          + (l.status === '已還清' ? '' : `<div class="lmut">${nx ? `<b>下次 ${ymTxt(nx.due)} 扣 ${f(nx.amount)} 元</b>` : '<b>還沒排扣款月</b>'}</div>`) + (l.note ? `<div class="lmut">${esc(l.note)}</div>` : '') + '</div>';
       };
-      const schedRow = s => {
-        const tag = s.status === '已扣' ? '<span class="ltag">已扣</span>'
-          : (s.due < period ? '<span class="ltag fq">逾期未扣</span>' : '<span class="ltag fq">待扣</span>');
-        const logs = (s.logs || []).map(g => `<div class="lmut">${esc(g.at)} ${g.from === g.to ? '' : '延後 ' + esc(g.from) + ' → ' + esc(g.to) + '：'}${esc(g.reason)}</div>`).join('');
-        const act = !isOwner() ? '' : (s.status === '待扣'
-          ? `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:10px"><button class="btn small" data-pconfirm="${s.id}">確認已扣</button>`
-            + `<input type="month" id="pdm${s.id}" value="${addMonths(s.due, 1)}" style="width:auto"><input id="pdr${s.id}" placeholder="延後原因（必填）" style="width:150px"><button class="btn small ghost" data-pdefer="${s.id}">延後</button></div>`
-          : `<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin-top:10px"><input type="number" inputmode="numeric" id="pda${s.id}" value="${s.amount}" style="width:110px"><input id="pdr${s.id}" placeholder="改金額原因（必填）" style="width:150px"><button class="btn small ghost" data-padj="${s.id}">改金額</button></div>`);
-        return `<div class="lcard"><div class="lsum"><b>${esc(s.due)} 月扣款</b><span class="lamt">${f(s.amount)} 元 ${tag}</span></div>${logs}${act}</div>`;
-      };
-      const sorted = d.schedule.slice().sort((a, b) => String(b.due).localeCompare(String(a.due)));
-      el.innerHTML = `<div class="sec"><span>${esc(name)}</span></div>`
-        + `<button class="btn small ghost" id="lpBack" style="margin-bottom:10px">← 返回總表</button>`
+      const logs = s => (s.logs || []).map(g => `<div class="lmut">${esc(g.at)} ${g.from === g.to ? '' : '延後 ' + esc(g.from) + ' → ' + esc(g.to) + '：'}${esc(g.reason)}</div>`).join('');
+      const act = s => !isOwner() || !(byId[s.loan_id] || {}).disbursed ? '' : `<details class="lact"><summary>${s.status === '待扣' ? '確認已扣或延後' : '改金額'}</summary>` + (s.status === '待扣'
+        ? `<div class="lbtn"><button class="btn small" data-pconfirm="${s.id}">確認已扣</button><input type="month" id="pdm${s.id}" value="${addMonths(s.due, 1)}"><input id="pdr${s.id}" placeholder="延後原因（必填）"><button class="btn small ghost" data-pdefer="${s.id}">延後</button></div>`
+        : `<div class="lbtn"><input type="number" inputmode="numeric" id="pda${s.id}" value="${s.amount}"><input id="pdr${s.id}" placeholder="改金額原因（必填）"><button class="btn small ghost" data-padj="${s.id}">改金額</button></div>`) + '</details>';
+      const from = s => { const l = byId[s.loan_id]; return l ? `${esc(l.created.slice(5).replace('-', '/'))} 借的 ${f(l.amount)}${l.kind === '分期' ? '（分期）' : ''}` : ''; };
+      const months = [...new Set(wait.map(s => s.due))].map(m => { const L = wait.filter(s => s.due === m);
+        return `<div class="lcard"><div class="lsum"><b>${m.slice(0, 4)} 年 ${ymTxt(m)}${m < period ? '<span class="ltag fq">過期沒扣</span>' : ''}</b><span class="lamt">${f(L.reduce((a, s) => a + s.amount, 0))} 元</span></div>${L.map(s => `<div class="lper"><span>${from(s)}</span><b>${f(s.amount)}</b></div>${logs(s)}${act(s)}`).join('')}</div>`; }).join('');
+      el.innerHTML = `<div class="sec"><span>${esc(name)}${stTag(st)}</span></div>`
+        + `<button class="btn small ghost" id="lpBack" style="margin-bottom:10px">← 回總表</button>`
         + `<div class="err" id="loanErr"></div>`
-        + `<div class="lstat"><div><div class="k">總欠</div><div class="v">${f(owed)} 元</div></div><div class="hl"><div class="k">${period} 應扣</div><div class="v">${f(dueNow)} 元</div></div></div>`
-        + `<div class="lbl">借支</div>` + (active.length ? active.map(loanCard).join('') : '<div class="sub">目前沒有進行中的借支</div>')
-        + (done.length ? `<details style="margin-top:12px"><summary class="btn small ghost" style="display:inline-block;list-style:none;cursor:pointer">查看已還清歷史（${done.length} 筆）</summary><div style="margin-top:8px">${done.map(loanCard).join('')}</div></details>` : '')
-        + `<div class="lbl">扣款紀錄（最新在上）</div>` + (sorted.length ? sorted.map(schedRow).join('') : '<div class="sub">還沒有扣款紀錄</div>');
+        + `<div class="lstat"><div><div class="k">總欠</div><div class="v">${f(owed)} 元</div></div><div class="hl"><div class="k">${ymTxt(period)}應扣</div><div class="v">${f(dueNow)} 元</div></div></div>`
+        + `<div class="lbl">接下來每個月扣</div>` + (months || '<div class="sub">沒有要扣的</div>')
+        + `<div class="lbl">還沒還清的借支</div>` + (active.length ? active.map(loanCard).join('') : '<div class="sub">目前沒有進行中的借支</div>')
+        + (past.length ? `<div class="lbl">扣過的</div>` + past.map(s => `<div class="lcard"><div class="lsum"><b>${s.due.slice(0, 4)} 年 ${ymTxt(s.due)}</b><span class="lamt">${f(s.amount)} 元</span></div><div class="lmut">${from(s)}</div>${logs(s)}${act(s)}</div>`).join('') : '')
+        + (done.length ? `<details style="margin-top:12px"><summary class="btn small ghost" style="display:inline-block;list-style:none;cursor:pointer">已還清的 ${done.length} 筆</summary><div style="margin-top:8px">${done.map(loanCard).join('')}</div></details>` : '');
       $('lpBack').onclick = () => { LOAN_PERSON = null; loadLoan(); };
       el.querySelectorAll('[data-pconfirm]').forEach(b => b.onclick = () => personConfirm(b.dataset.pconfirm));
       el.querySelectorAll('[data-pdefer]').forEach(b => b.onclick = () => personDefer(b.dataset.pdefer));
@@ -507,37 +512,31 @@ function repayLoan(id, name) {
     .then(() => loadLoan())
     .catch(e => { const x = $('loanErr'); if (x) x.textContent = loanErrText(e); });
 }
-// 扣款清單：每月 10 號前看這裡。待扣＝應扣未確認（月份已過就是逾期）；確認後入帳；可延後到更晚的月份（需原因）
+// 扣款清單：每月 10 號前看這裡。兩店一起，待扣＝應扣未確認（月份已過就是過期）；確認後入帳；可延後到更晚的月份（需原因）
 function loadDeduct() {
-  const el = $('loanView'), store = storeFilter(), period = today().slice(0, 7);
-  el.innerHTML = `<div class="sec"><span>扣款清單・${esc(store)}</span></div><div class="sub">載入中…</div>`;
-  Promise.all([
-    rpc('loan_schedule_list', { p_token: ME.token, p_store: store, p_period: period }),
-    rpc('loan_list', { p_token: ME.token, p_store: store })
-  ]).then(([rows, loans]) => {
-    const pending = rows.filter(r => r.status === '待扣');
-    const due = pending.filter(r => r.due_period === period);
-    const overdue = pending.filter(r => r.due_period < period);
-    const done = rows.filter(r => r.status === '已扣');
-    const owed = loans.filter(r => r.status === '進行中').reduce((s, r) => s + r.balance, 0);
-    const sum = a => a.reduce((s, r) => s + r.planned_amount, 0);
-    const row = r => `<div class="card" style="margin:8px 0"><b>${esc(r.name)}</b>　${esc(r.kind)}借支　應扣 ${r.planned_amount} 元<br>`
-      + `<span class="sub">應扣月 ${esc(r.due_period)}・借支剩 ${r.balance} 元</span>`
-      + (isOwner() && r.status === '待扣'
-        ? `<div style="margin-top:8px;display:flex;gap:6px;flex-wrap:wrap;align-items:center"><button class="btn small" data-ok="${r.id}">確認已扣</button>`
-          + `<input type="month" id="dm${r.id}" value="${addMonths(r.due_period, 1)}" style="width:auto"><input id="dr${r.id}" placeholder="延後原因（必填）" style="width:150px"><button class="btn small ghost" data-def="${r.id}">延後</button></div>`
-        : '')
-      + '</div>';
-    el.innerHTML = `<div class="sec"><span>扣款清單・${esc(store)}</span></div>`
-      + `<div class="err" id="loanErr"></div>`
-      + `<div class="sub">${period} 應扣 ${sum(due)} 元（${due.length} 人）　逾期未扣 ${sum(overdue)} 元（${overdue.length} 筆）　借支總欠 ${owed} 元</div>`
-      + (isOwner() ? '' : '<div class="sub">只有老闆可以確認扣款</div>')
-      + '<div class="lbl">本月應扣</div>' + (due.length ? due.map(row).join('') : '<div class="sub">本月沒有應扣</div>')
-      + (overdue.length ? '<div class="lbl" style="color:var(--red,#c0392b)">逾期未扣（請確認或延後）</div>' + overdue.map(row).join('') : '')
-      + (done.length ? '<div class="lbl">本月已扣</div>' + done.map(r => `<div class="sub">${esc(r.name)}　${r.planned_amount} 元</div>`).join('') : '');
-    el.querySelectorAll('[data-ok]').forEach(b => b.onclick = () => deductConfirm(b.dataset.ok));
-    el.querySelectorAll('[data-def]').forEach(b => b.onclick = () => deductDefer(b.dataset.def));
-  }).catch(e => { el.innerHTML = `<div class="sec"><span>扣款清單</span></div><div class="err">${esc(loanErrText(e))}</div>`; });
+  const el = $('loanView'), period = today().slice(0, 7);
+  el.innerHTML = `<div class="sec"><span>扣款清單</span></div><div class="sub">載入中…</div>`;
+  loanFetch(period).then(d => { if (SUB === '扣款清單') drawDeduct(d, period); })
+    .catch(e => { el.innerHTML = `<div class="sec"><span>扣款清單</span></div><div class="err">${esc(loanErrText(e))}</div>`; });
+}
+function drawDeduct(d, period) {
+  const el = $('loanView'), f = loanMoney, mine = r => !LOAN_ST || r.store === LOAN_ST, rows = d.sched.filter(mine), L = {};
+  d.rows.forEach(r => { L[r.id] = r; });
+  const sum = a => a.reduce((s, r) => s + r.planned_amount, 0), wait = rows.filter(r => r.status === '待扣'), done = rows.filter(r => r.status === '已扣');
+  const due = wait.filter(r => r.due_period === period), over = wait.filter(r => r.due_period < period);
+  const act = r => isOwner() ? `<details class="lact"><summary>確認已扣或延後</summary><div class="lbtn"><button class="btn small" data-ok="${r.id}">確認已扣</button><input type="month" id="dm${r.id}" value="${addMonths(r.due_period, 1)}"><input id="dr${r.id}" placeholder="延後原因（必填）"><button class="btn small ghost" data-def="${r.id}">延後</button></div></details>` : '';
+  const cards = A => { const G = {}; A.forEach(r => { const k = r.store + r.name; (G[k] = G[k] || []).push(r); });
+    return Object.values(G).sort((a, b) => sum(b) - sum(a)).map(q => `<div class="lcard"><div class="lsum"><span><b>${esc(q[0].name)}</b>${stTag(q[0].store)}</span><span class="lamt">${f(sum(q))} 元</span></div>${q.map(r => { const l = L[r.loan_id] || {}; return `<div class="lper"><span>${String(l.created_at || '').slice(5, 10).replace('-', '/')} 借的 ${f(l.amount)}${r.kind === '分期' ? '（分期）' : ''}${r.due_period < period ? '，原本 ' + ymTxt(r.due_period) : ''}</span><b>${f(r.planned_amount)}</b></div>${r.status === '待扣' ? act(r) : ''}`; }).join('')}</div>`).join(''); };
+  const who = a => new Set(a.map(r => r.store + r.name)).size;
+  el.innerHTML = `<div class="sec"><span>扣款清單</span></div>` + loanChips() + `<div class="err" id="loanErr"></div>`
+    + `<div class="lstat"><div class="hl"><div class="k">${ymTxt(period)}應扣</div><div class="v">${f(sum(due))} 元</div></div><div><div class="k">要扣的人</div><div class="v">${who(due)} 人</div></div></div>`
+    + (isOwner() ? '' : '<div class="sub">只有老闆可以確認扣款</div>')
+    + (over.length ? `<div class="lbl" style="color:var(--red)">過期沒扣 ${f(sum(over))} 元，請確認或延後</div>` + cards(over) : '')
+    + `<div class="lbl">${ymTxt(period)}要扣的</div>` + (due.length ? cards(due) : '<div class="sub">這個月沒有要扣的</div>')
+    + (done.length ? `<div class="lbl">${ymTxt(period)}已扣 ${f(sum(done))} 元</div>` + cards(done) : '');
+  loanWire(el, () => drawDeduct(d, period));
+  el.querySelectorAll('[data-ok]').forEach(b => b.onclick = () => deductConfirm(b.dataset.ok));
+  el.querySelectorAll('[data-def]').forEach(b => b.onclick = () => deductDefer(b.dataset.def));
 }
 function deductConfirm(id) {
   $('loanErr').textContent = '';
@@ -574,14 +573,14 @@ function showLoanNotice(store, name, kind, amt) {
   $('lnSkip').onclick = () => { box.innerHTML = ''; };
 }
 function renderLoanNew() {
-  const el = $('loanView'), store = storeFilter();
+  const el = $('loanView');
   if (!isOwner()) { el.innerHTML = '<div class="sec"><span>新增借支</span></div><div class="sub">只有老闆可以新增借支</div>'; return; }
-  el.innerHTML = `<div class="sec"><span>新增借支・${esc(store)}</span></div>`
+  el.innerHTML = `<div class="sec"><span>新增借支</span></div>`
     + `<div class="lbl">員工</div><select id="lnEmp"><option value="">載入名單中…</option></select>`
-    + `<div class="lbl">類型</div><select id="lnKind"><option value="一般">一般（發薪時選月份扣）</option><option value="分期">分期（每月扣）</option></select>`
+    + `<div class="lbl">類型</div><select id="lnKind"><option value="一般">一般（一次扣完）</option><option value="分期">分期（每月扣）</option></select>`
     + `<div class="lbl">借款金額（元）</div><input type="number" id="lnAmt" inputmode="numeric">`
     + `<div class="lbl" id="lnMonLbl" style="display:none">每月扣款（元）</div><input type="number" id="lnMon" inputmode="numeric" style="display:none">`
-    + `<div class="lbl">第一次扣款的薪資月</div><input type="month" id="lnFirst" value="${addMonths(today().slice(0, 7), 1)}">`
+    + `<div class="lbl">從哪個月的 10 號開始扣</div><input type="month" id="lnFirst" value="${addMonths(today().slice(0, 7), +today().slice(8) < 10 ? 0 : 1)}">`
     + `<div class="lbl">備註（選填）</div><input id="lnNote">`
     + `<div class="err" id="loanErr"></div>`
     + `<button class="btn" id="lnBtn">新增借支</button>`
@@ -590,9 +589,9 @@ function renderLoanNew() {
     const monthly = $('lnKind').value === '分期';
     $('lnMonLbl').style.display = $('lnMon').style.display = monthly ? '' : 'none';
   };
-  rpc('staff_list', { p_store: store })
-    .then(list => { $('lnEmp').innerHTML = '<option value="">選人</option>' + list.filter(x => x.id !== ME.id).map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join(''); })
-    .catch(() => { $('lnEmp').innerHTML = '<option value="">名單讀取失敗，請重新整理</option>'; });
+  Promise.all(loanStores().map(st => rpc('staff_list', { p_store: st }).then(list => [st, list])))
+    .then(a => { if ($('lnEmp')) $('lnEmp').innerHTML = '<option value="">選人</option>' + a.map(([st, list]) => `<optgroup label="${esc(st)}">${list.filter(x => x.id !== ME.id).map(x => `<option value="${esc(x.id)}" data-st="${esc(st)}">${esc(x.name)}</option>`).join('')}</optgroup>`).join(''); })
+    .catch(() => { if ($('lnEmp')) $('lnEmp').innerHTML = '<option value="">名單讀取失敗，請重新整理</option>'; });
   $('lnBtn').onclick = () => {
     const sel = $('lnEmp'), kind = $('lnKind').value, amt = +$('lnAmt').value;
     const mon = kind === '分期' ? +$('lnMon').value : 0, note = $('lnNote').value.trim(), first = $('lnFirst').value;
@@ -600,10 +599,10 @@ function renderLoanNew() {
     if (!sel.value) { $('loanErr').textContent = '請選員工'; return; }
     if (!(amt > 0)) { $('loanErr').textContent = '請填借款金額'; return; }
     if (kind === '分期' && !(mon > 0)) { $('loanErr').textContent = '分期請填每月扣款'; return; }
-    if (!/^\d{4}-\d{2}$/.test(first)) { $('loanErr').textContent = '請選第一次扣款的薪資月'; return; }
-    const name = sel.selectedOptions[0].textContent;
-    const summary = kind === '分期' ? `每月扣 ${mon} 元` : '發薪時再選月份扣';
-    if (!confirm(`新增 ${name} 的${kind}借支 ${amt} 元，${summary}，從 ${first} 薪資開始？`)) return;
+    if (!/^\d{4}-\d{2}$/.test(first)) { $('loanErr').textContent = '請選從哪個月開始扣'; return; }
+    const name = sel.selectedOptions[0].textContent, store = sel.selectedOptions[0].dataset.st;
+    const summary = kind === '分期' ? `每月扣 ${mon} 元` : '一次扣完';
+    if (!confirm(`新增 ${store} ${name} 的${kind}借支 ${amt} 元，${summary}，從 ${+first.slice(5)} 月 10 號開始扣？`)) return;
     const btn = $('lnBtn'); btn.disabled = true;
     rpc('loan_create', { p_token: ME.token, p_store: store, p_employee_id: sel.value, p_kind: kind, p_amount: amt, p_monthly: mon, p_note: note, p_first: first })
       .then(() => {
@@ -917,6 +916,6 @@ function refreshAfterChange() { closePanel(); loadStaff(); }
 
 </script>
 <script src="kao.js?v=4"></script>
-<script src="home.js?v=4"></script>
+<script src="home.js?v=5"></script>
 </body>
 </html>

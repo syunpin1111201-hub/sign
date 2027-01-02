@@ -440,7 +440,7 @@ function openMod() {
   $('staffView').style.display = mod === '員工資料' && SUB === '員工主檔' ? 'block' : 'none';
   $('resignView').style.display = mod === '員工資料' && SUB === '離職待完成' ? 'block' : 'none';
   $('loanView').style.display = mod.includes('借支') ? 'block' : 'none';
-  $('hSwitch').style.display = isOwner() && mod !== '我的借支' ? 'block' : 'none';
+  $('hSwitch').style.display = isOwner() && !mod.includes('借支') ? 'block' : 'none';
   if (SUB === '員工主檔') initStaff(); else modRefresh();
 }
 function modRefresh() {
@@ -449,7 +449,7 @@ function modRefresh() {
 const go = p => { if (location.hash === '#' + p) open1(); else location.hash = p; };
 function open1() {
   if (!ME || !$('home').classList.contains('on')) return;
-  const p = location.hash.slice(1); PAGE = ALLOW[VIEW].includes(p) ? p : 'home'; LOAN_PERSON = null; SIGN = null; $('bar').hidden = false;
+  const p = location.hash.slice(1); PAGE = ALLOW[VIEW].includes(p) ? p : 'home'; LOAN_PERSON = null; LOAN_ST = LOAN_M = ''; SIGN = null; $('bar').hidden = false;
   if (MODS[PAGE]) { draw(); scrollTo(0, 0); openMod(); return; }
   if (PAGE === 'sch' || PAGE === 'shop' || PAGE === 'my') { SS.d = today(); SS.ym = SS.d.slice(0, 7); SS.n = ''; }
   if (PAGE === 'exp') { EXL = null; loadExp(); }
