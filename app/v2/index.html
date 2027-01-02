@@ -5,9 +5,10 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
 <title>我喜歡上班</title>
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.19.0/dist/tabler-icons.min.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chiron+GoRound+TC:wght@400;700;900&display=swap">
+<link rel="stylesheet" href="home.css">
 <style>
   * { box-sizing: border-box; }
-  body { margin: 0; font-family: -apple-system, "PingFang TC", "Microsoft JhengHei", sans-serif; background: #185FA5; color: #1a1a1a; min-height: 100vh; }
   .scr { display: none; min-height: 100vh; padding: 24px 16px 40px; }
   .scr.on { display: block; }
   .hd { text-align: center; color: #fff; margin: 14px 0 20px; }
@@ -22,22 +23,20 @@
   select, input { width: 100%; font-size: 16px; padding: 11px 12px; border: 1.5px solid #D8D8D8; border-radius: 10px; background: #fff; font-family: inherit; color: #1a1a1a; }
   select:disabled, input:disabled { background: #F4F4F4; color: #999; }
   .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-  .btn { width: 100%; margin-top: 16px; padding: 14px; font-size: 16px; font-weight: 500; background: #FAC775; color: #1a1a1a; border: none; border-radius: 12px; cursor: pointer; font-family: inherit; }
+  .btn { text-align: center; width: 100%; margin-top: 16px; padding: 14px; font-size: 16px; font-weight: 500; background: #FAC775; color: #1a1a1a; border: none; border-radius: 12px; cursor: pointer; font-family: inherit; }
   .btn:disabled { opacity: .5; }
   .btn.ghost { background: #fff; border: 1.5px solid #D8D8D8; }
   .btn.small { width: auto; padding: 8px 14px; margin: 0; font-size: 14px; }
   .btn.danger { background: #fff; border: 1.5px solid #E8A39B; color: #B03A2E; }
   .err { color: #C0392B; font-size: 14px; min-height: 20px; margin-top: 10px; text-align: center; }
   .hint { font-size: 13px; color: #777; margin-top: 6px; line-height: 1.5; }
-  .tabs { display: flex; gap: 6px; margin-bottom: 14px; }
-  .tabs span { flex: 1; text-align: center; padding: 9px 0; border-radius: 10px; background: #EEF3F9; font-size: 14px; cursor: pointer; color: #185FA5; }
-  .tabs span.on { background: #FAC775; color: #1a1a1a; font-weight: 500; }
+  #pg-mod .tabs { display: flex; gap: 6px; margin-bottom: 14px; }
+  #pg-mod .tabs span { flex: 1; text-align: center; padding: 9px 0; border-radius: 10px; background: #EEF3F9; font-size: 14px; cursor: pointer; color: #185FA5; }
+  #pg-mod .tabs span.on { background: #FAC775; color: #1a1a1a; font-weight: 500; }
   .modbar { overflow-x: auto; white-space: nowrap; }
   .modbar span { flex: 0 0 auto; padding: 7px 12px; }
-  .who { color: #fff; text-align: center; font-size: 15px; opacity: .92; }
-  .who b { font-size: 19px; font-weight: 500; }
-  .pill { display: inline-block; background: #FAC775; color: #1a1a1a; border-radius: 999px; font-size: 12px; padding: 2px 10px; margin-left: 6px; vertical-align: middle; }
-  .pill.off { background: #E6E6E6; color: #555; }
+  #pg-mod .pill { display: inline-block; background: #FAC775; color: #1a1a1a; border-radius: 999px; font-size: 12px; padding: 2px 10px; margin-left: 6px; vertical-align: middle; }
+  #pg-mod .pill.off { background: #E6E6E6; color: #555; }
   .toolbar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
   .toolbar select, .toolbar input[type=search] { flex: 1; min-width: 120px; }
   .toolbar label { font-size: 14px; color: #555; display: flex; align-items: center; gap: 4px; white-space: nowrap; }
@@ -45,7 +44,7 @@
   .item:hover { border-color: #185FA5; }
   .item .nm { font-size: 16px; font-weight: 500; }
   .item .sub { font-size: 13px; color: #777; margin-top: 4px; line-height: 1.5; }
-  .sec { font-size: 15px; font-weight: 500; margin: 0 0 10px; color: #185FA5; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  #pg-mod .sec { font-size: 15px; font-weight: 500; margin: 0 0 10px; color: #185FA5; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
   .kv { display: grid; grid-template-columns: 96px 1fr; gap: 6px 10px; font-size: 14px; margin-bottom: 14px; }
   .kv div:nth-child(odd) { color: #777; }
   .actions { display: flex; gap: 8px; flex-wrap: wrap; margin: 6px 0 12px; }
@@ -111,22 +110,14 @@
   </div>
 </div>
 
-<!-- 3. 首頁 -->
+<!-- 3. 登入後：新版畫面由 home.js 畫在 #ap；員工資料、借支、離職、發布班表沿用原本的程式，放在 #pg-mod -->
 <div class="scr" id="home">
-  <div style="display:flex;justify-content:flex-end;margin-bottom:4px">
-    <select id="hSwitch" style="display:none;width:auto;padding:6px 10px"></select>
-  </div>
-  <div class="hd">
-    <div class="who">歡迎，<b id="hName"></b><span class="pill" id="hRole"></span></div>
-    <div class="who" id="hStore" style="margin-top:4px"></div>
-  </div>
-  <div class="card">
-    <div class="tabs" id="viewTabs" style="display:none">
-      <span data-view="老闆">老闆</span><span data-view="幹部">幹部</span><span data-view="員工">員工</span>
-    </div>
-    <div class="tabs modbar" id="modTabs" style="display:none"></div>
-    <div class="tabs modbar" id="subTabs" style="display:none"></div>
-
+  <div id="ap"></div>
+  <div id="pg-mod" hidden>
+    <div class="kh"><button class="bk" id="mBack"></button><h2 id="mTitle"></h2><p id="mSub"></p></div>
+    <div class="body">
+      <select id="hSwitch" aria-label="切換門市" style="display:none;margin-bottom:12px"></select>
+      <div class="tabs modbar" id="subTabs" style="display:none"></div>
     <div id="staffView">
       <div class="sec"><span>員工主檔</span><button class="btn small" id="btnNew">＋ 新增員工</button></div>
       <div class="toolbar">
@@ -138,24 +129,13 @@
       <div id="panel"></div>
     </div>
     <div id="resignView" style="display:none"><div id="pendingBox"></div></div>
-    <div id="pubView" style="display:none">
-      <div class="sec"><span>發布班表</span></div>
-      <div class="lbl">門市</div><div class="sub" id="pubStore"></div>
-      <div class="lbl">起日</div><input type="date" id="pubStart">
-      <div class="lbl">迄日</div><input type="date" id="pubEnd">
-      <div class="err" id="pubErr"></div>
-      <button class="btn" id="pubBtn">發布班表</button>
-      <div class="sub" id="pubMsg" style="margin-top:10px"></div>
-    </div>
-
-    <div id="todayView" style="display:none"></div>
     <div id="loanView" style="display:none"></div>
 
-    <div id="otherView" class="soon"></div>
-    <button class="btn ghost" id="myPwBtn">改密碼</button>
-    <button class="btn ghost" id="logoutBtn">登出</button>
+    </div>
   </div>
+  <div id="bar"></div>
 </div>
+<div class="toast" id="toast" role="status"></div>
 
 <script>
 const SB = 'https://ylspqmehskskhhrauwoo.supabase.co';
@@ -173,7 +153,7 @@ function rpc(fn, body) {
   }).then(async r => {
     const t = await r.text();
     let j = null; try { j = JSON.parse(t); } catch (e) { j = t; }
-    if (!r.ok) { const err = new Error((j && j.message) || 'error'); err.code = err.message; throw err; }
+    if (!r.ok) { const err = new Error((j && j.message) || 'error'); err.code = err.message; err.pg = j && j.code; throw err; }
     return j;
   });
 }
@@ -236,12 +216,12 @@ $('loginBtn').onclick = () => {
 
 // 首頁「改密碼」：自願改密碼，需輸入目前的密碼；登入時被要求改密碼則不用輸入
 let voluntaryPw = false;
-$('myPwBtn').onclick = () => {
+function openMyPw() {
   voluntaryPw = true;
   $('newPw').value = ''; $('newPw2').value = ''; $('oldPw').value = ''; $('changeErr').textContent = '';
   $('oldPwWrap').style.display = ''; $('changeCancel').style.display = '';
   show('changePw');
-};
+}
 $('changeCancel').onclick = () => { voluntaryPw = false; $('oldPwWrap').style.display = 'none'; $('changeCancel').style.display = 'none'; show('home'); };
 $('changeBtn').onclick = () => {
   const a = $('newPw').value, b = $('newPw2').value;
@@ -278,76 +258,6 @@ function logout() {
   document.querySelectorAll('.store-btn').forEach(b => b.classList.remove('sel'));
   $('name').disabled = true; $('name').innerHTML = '<option value="">先選門市</option>';
   show('login');
-}
-$('logoutBtn').onclick = logout;
-
-// ---------- 首頁 ----------
-function enterHome() {
-  $('hName').textContent = ME.name;
-  $('hRole').textContent = ME.role || '一般員工';
-  $('hStore').textContent = isOwner() ? '' : ME.store;
-  renderSwitch();
-  const isBoss = ME.role === '老闆', isSup = ME.role === '幹部';
-  $('viewTabs').style.display = isBoss ? 'flex' : 'none';
-  setView(isBoss ? '老闆' : (isSup ? '幹部' : '員工'));
-  show('home');
-}
-let VIEW = '員工';
-const MODS = {
-  '員工資料': ['員工主檔', '離職待完成'],
-  '排班': ['發布班表', '今日班表', '班表'],
-  '借支': ['借支總表', '扣款清單', '新增借支'],
-  '請假': ['請假申請', '請假審核'],
-  '考核': ['果汁考', '茶譜考', '考試紀錄', '補考', '打考核', '月考核', '考核資料', '黑紅榜'],
-  '清潔': ['進度', '檢查', '細項', '月封存'],
-  '留茶湯': ['留茶湯'],
-  '拜訪': ['崗位', '拜訪統計'],
-  '開會': ['開會內容', '對可樂說'],
-  '公告': ['公告簽名']
-};
-let MOD = '員工資料', SUB = '員工主檔';
-// 幹部看不到借支總表：借支換成「我的借支」（只看自己的）
-function modsNow() {
-  const m = Object.assign({}, MODS);
-  if (!isOwner()) { delete m['借支']; m['我的借支'] = ['我的借支']; }
-  return m;
-}
-function renderMods() {
-  $('modTabs').innerHTML = Object.keys(modsNow()).map(m => `<span data-mod="${m}" class="${m === MOD ? 'on' : ''}">${m}</span>`).join('');
-  $('modTabs').querySelectorAll('span').forEach(s => s.onclick = () => { MOD = s.dataset.mod; SUB = modsNow()[MOD][0]; setView(VIEW); });
-}
-function renderSubs() {
-  $('subTabs').innerHTML = modsNow()[MOD].map(x => `<span data-sub="${x}" class="${x === SUB ? 'on' : ''}">${x}</span>`).join('');
-  $('subTabs').querySelectorAll('span').forEach(s => s.onclick = () => { SUB = s.dataset.sub; setView(VIEW); });
-}
-function setView(v) {
-  VIEW = v;
-  LOAN_PERSON = null;
-  document.querySelectorAll('#viewTabs span').forEach(s => s.classList.toggle('on', s.dataset.view === v));
-  const canManage = ME.role === '老闆' || ME.role === '幹部';
-  const manage = canManage && (v === '老闆' || v === '幹部');
-  $('modTabs').style.display = manage ? 'flex' : 'none';
-  $('subTabs').style.display = manage ? 'flex' : 'none';
-  if (manage) { renderMods(); renderSubs(); }
-  const isStaff = manage && MOD === '員工資料';
-  const isPub = manage && MOD === '排班' && SUB === '發布班表';
-  const isToday = manage && MOD === '排班' && SUB === '今日班表';
-  $('staffView').style.display = isStaff && SUB === '員工主檔' ? 'block' : 'none';
-  $('resignView').style.display = isStaff && SUB === '離職待完成' ? 'block' : 'none';
-  $('pubView').style.display = isPub ? 'block' : 'none';
-  if (!isOwner() && MOD === '借支') { MOD = '我的借支'; SUB = '我的借支'; }
-  const isLoan = manage && isOwner() && MOD === '借支';
-  const isMyLoan = (!manage && v === '員工') || (manage && !isOwner() && MOD === '我的借支');
-  $('todayView').style.display = isToday ? 'block' : 'none';
-  $('loanView').style.display = (isLoan || isMyLoan) ? 'block' : 'none';
-  $('otherView').style.display = (isStaff || isPub || isToday || isLoan || isMyLoan) ? 'none' : 'block';
-  if (isToday) loadToday();
-  if (isLoan) loadLoan();
-  if (isMyLoan) loadMyLoan();
-  $('otherView').textContent = manage ? '「' + MOD + '・' + SUB + '」建置中' : '「' + v + '」視角的功能還在建置中';
-  if (isStaff && SUB === '員工主檔') initStaff();
-  if (isStaff && SUB === '離職待完成') loadPending();
-  if (isPub) initPub();
 }
 
 // ---------- 借支 ----------
@@ -567,7 +477,7 @@ function renderSignSheet(r) {
     rpc('loan_sign', { p_token: ME.token, p_loan_id: r.id, p_image: cv.toDataURL('image/png') })
       .then(res => {
         el.innerHTML = `<div class="sec"><span>借支同意書</span></div>`
-          + `<div class="card" style="margin:8px 0">已完成簽名　${esc((res && res.at) || '')}<br><span class="sub">等待老闆匯款，匯款後才會開始扣款</span></div>`
+          + `<div class="card" style="margin:8px 0">已完成簽名　${esc((res && res.at) || '')}<br><span class="sub">${res && res.disbursed ? '會從下一個扣款月份開始扣' : '等待老闆匯款，匯款後才會開始扣款'}</span></div>`
           + `<button class="btn small" id="signBack">返回我的借支</button>`;
         $('signBack').onclick = () => loadMyLoan();
       })
@@ -700,69 +610,34 @@ function renderLoanNew() {
   };
 }
 
-// ---------- 今日班表 ----------
-function loadToday() {
-  const el = $('todayView'), d = today(), store = storeFilter();
-  el.innerHTML = `<div class="sec"><span>今日班表・${esc(d)}・${esc(store)}</span></div><div class="sub">載入中…</div>`;
-  rpc('list_shifts', { p_token: ME.token, p_store: store, p_from: d, p_to: d })
-    .then(rows => {
-      if (!rows.length) { el.querySelector('.sub').textContent = '今天還沒有發布的班表'; return; }
-      const part = (title, list, fmt) => list.length
-        ? `<div class="lbl">${title}（${list.length}）</div>` + list.map(r => `<div class="sub">${esc(r.name)}　${esc(fmt(r))}</div>`).join('')
-        : '';
-      el.innerHTML = `<div class="sec"><span>今日班表・${esc(d)}・${esc(store)}</span></div>`
-        + part('白班', rows.filter(r => r.kind === 'day'), r => r.time || '')
-        + part('晚班', rows.filter(r => r.kind === 'late'), r => r.time || '')
-        + part('休假', rows.filter(r => r.kind === 'off'), r => r.status || '');
-    })
-    .catch(e => { el.querySelector('.sub').textContent = errText(e); });
-}
-
 // ---------- 發布班表 ----------
 // 部署 Apps Script 後，把網址貼在這裡（見 app/v2/apps-script/schedule.gs）
 const SCHEDULE_URL = 'https://script.google.com/macros/s/AKfycbzQqOT7VLrnj3reTOY00UNh_NAXGIRzRm-xZjNwXIRsuNXnfhFKTLcRTiFFyy5qXXpWgA/exec';
 function addDaysYmd(ymd, n) {
   return new Date(Date.parse(ymd + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10);
 }
-function initPub() {
-  $('pubStore').textContent = storeFilter();
-  if (!$('pubStart').value) $('pubStart').value = today();
-  if (!$('pubEnd').value) $('pubEnd').value = addDaysYmd($('pubStart').value, 13);
-  $('pubBtn').onclick = publishShifts;
-  $('pubMsg').textContent = SCHEDULE_URL ? '' : '尚未設定發布網址（請先部署 Apps Script）';
-}
 function maxPublishId(rows) {
   return rows.reduce((m, r) => Math.max(m, r.publish_id || 0), 0);
 }
-function publishShifts() {
-  const st = $('pubStart').value, en = $('pubEnd').value, store = storeFilter();
-  $('pubErr').textContent = '';
-  $('pubMsg').textContent = '';
-  if (!SCHEDULE_URL) { $('pubErr').textContent = '尚未設定發布網址'; return; }
-  if (!st || !en || en < st) { $('pubErr').textContent = '請確認起日和迄日'; return; }
-  const btn = $('pubBtn'); btn.disabled = true; btn.textContent = '發布中…';
-  let before = 0;
-  rpc('list_shifts', { p_token: ME.token, p_store: store, p_from: st, p_to: en })
-    .then(rows => { before = maxPublishId(rows); })
-    .catch(() => {})
-    .then(() => fetch(SCHEDULE_URL, {
+// 發布一間店：送給 Apps Script 去讀 Google 班表；它的回應跨網域讀不到，所以回頭看資料庫有沒有新的一版
+function publishStore(store, st, en) {
+  const read = () => rpc('list_shifts', { p_token: ME.token, p_store: store, p_from: st, p_to: en });
+  const wait = ms => new Promise(r => setTimeout(r, ms));
+  return read().then(rows => {
+    const before = maxPublishId(rows);
+    return fetch(SCHEDULE_URL, {
       method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' },
       body: JSON.stringify({ token: ME.token, store, start: st, end: en })
-    }).catch(() => {}))
-    .then(() => new Promise(r => setTimeout(r, 4000)))
-    .then(() => rpc('list_shifts', { p_token: ME.token, p_store: store, p_from: st, p_to: en }))
-    .then(rows => {
-      btn.disabled = false; btn.textContent = '發布班表';
-      if (maxPublishId(rows) > before) {
-        const days = new Set(rows.map(r => r.date)).size;
-        $('pubMsg').textContent = `已發布 ${st} 至 ${en}：${days} 天，${rows.length} 筆班別。`;
-      } else {
-        $('pubMsg').textContent = '還沒看到新的發布結果，請稍後重按，或到班表試算表確認。';
+    }).catch(() => {}).then(async () => {
+      for (let i = 0; i < 10; i++) {
+        await wait(3000);
+        const now = await read().catch(() => []);
+        if (maxPublishId(now) > before) return { ok: true, days: new Set(now.map(r => r.date)).size, n: now.length };
       }
-    })
-    .catch(e => { btn.disabled = false; btn.textContent = '發布班表'; $('pubErr').textContent = errText(e); });
+      return { ok: false };
+    });
+  });
 }
-document.querySelectorAll('#viewTabs span').forEach(s => s.onclick = () => setView(s.dataset.view));
 
 // ---------- 員工主檔 ----------
 function canAdmin() { return ME.role === '老闆' || ME.role === '幹部'; }
@@ -780,7 +655,7 @@ function setStore(st) {
   CUR_STORE = st;
   $('hSwitch').value = st;
   $('fStore').value = st;
-  loadStaff();
+  modRefresh();
 }
 function initStaff() {
   const fs = $('fStore');
@@ -1012,13 +887,7 @@ $('btnNew').onclick = formNew;
 
 function refreshAfterChange() { $('panel').innerHTML = ''; loadStaff(); }
 
-// ---------- 啟動：已登入且不用改密碼就直接進首頁 ----------
-(function boot() {
-  try {
-    const saved = JSON.parse(localStorage.getItem(SESSION_KEY) || 'null');
-    if (saved && saved.id && saved.token && !saved.mustChange) { ME = saved; enterHome(); }
-  } catch (e) {}
-})();
 </script>
+<script src="home.js"></script>
 </body>
 </html>
