@@ -54,7 +54,7 @@ const drawCart=(e='')=>{const a=S.cart,F=S.F,top=$('#dl').open?$('#dl').scrollTo
  $('#dl').innerHTML=`<div class="dlg"><div class="dh"><h2>${ed?'修改我的單':'我的單'}</h2><button class="x" type="button" data-a="close" aria-label="關閉">✕</button></div>
  <p>${where()?'送到 '+esc(where()):'還沒選送到哪裡'}</p>${a.map((l,i)=>`<div class="ln"><b>${esc(l.n)} × ${l.q}</b><span class="amt num">${l.q*price(l)} 元</span><span class="d">${esc(desc(l))}${stop.includes(l.m)?'，<b class="hot">今天沒賣</b>':''}</span><span class="act"><button type="button" data-ei="${i}">改</button><button type="button" data-di="${i}">刪掉</button></span></div>`).join('')}
  ${a.length?`<div class="sum num"><span>${cups(a)} 杯</span><span>${amt(a)} 元</span></div>`:'<p style="padding:20px 0">還沒選飲料。</p>'}
- ${pick('發票（一張單開一張）','inv',['紙本發票','用載具','打統編'],F.inv)}${F.inv==='打統編'?`<label class="lab" for="tax">統一編號</label><input id="tax" class="fld" inputmode="numeric" maxlength="8" value="${esc(F.tax)}">`:''}
+ ${pick('發票','inv',['紙本發票','用載具','打統編'],F.inv)}${F.inv==='打統編'?`<label class="lab" for="tax">統一編號</label><input id="tax" class="fld" inputmode="numeric" maxlength="8" value="${esc(F.tax)}">`:''}
  <label class="chk mt"><input id="pt" type="checkbox" ${F.pt?'checked':''}>我要集點</label><p class="small">載具和集點，門市會在 LINE 群組跟你確認。送到時再付款。</p>
  <div class="foot">${e?`<p class="err" role="alert">${esc(e)}</p>`:''}<button class="btn" type="button" data-a="send" ${busy?'disabled':''}>${busy?'送出中…':ed?'送出修改':'送出'}</button></div></div>`;show();$('#dl').scrollTop=top};
 const bar=()=>{const on=G&&ordering()&&(S.cart.length||ed);$('#cart').hidden=!on;if(on){$('#cN').textContent=`${cups(S.cart)} 杯，看我的單`;$('#cA').textContent=amt(S.cart)+' 元'}};
