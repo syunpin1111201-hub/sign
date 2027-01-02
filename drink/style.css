@@ -112,3 +112,4 @@ textarea.out{width:100%;min-height:380px;border:1.5px solid var(--line);border-r
 .nw{display:grid;grid-template-columns:1fr auto auto;gap:14px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}
 .nw .btn{min-height:46px;width:auto;font-size:16px}.nw .lnk{min-width:44px}
 .msg{line-height:1.6;resize:vertical}
+a.btn{text-decoration:none;display:flex;align-items:center;justify-content:center}

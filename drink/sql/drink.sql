@@ -160,6 +160,7 @@ declare t text:=encode(extensions.gen_random_bytes(24),'hex'); begin
 create function grp.stf(a text, p jsonb, ip text) returns jsonb language plpgsql set search_path='' as $$
 declare s grp.sess; g grp.groups; r grp.rounds; h text; t text; d date:=grp.today(); c time; v time; x jsonb;
 begin
+  if a='s_info' then return jsonb_build_object('ok',true,'pass',(select jsonb_object_agg(x.store,exists(select 1 from grp.pass q where q.store=x.store)) from (select distinct store from grp.groups) x)); end if;
   if a='s_in' then
     t:=p->>'store';
     if not grp.rate('pw:'||ip,10,interval '10 minutes') or not grp.rate('pws:'||coalesce(t,''),100,interval '10 minutes') then return jsonb_build_object('ok',false,'m','密碼錯太多次，請等 10 分鐘再試'); end if;
@@ -169,7 +170,7 @@ begin
     return jsonb_build_object('ok',true,'t',grp.new_sess(t,false,interval '60 days'));
   elsif a='o_in' then
     if not grp.rate('ow:'||ip,20,interval '10 minutes') then return jsonb_build_object('ok',false,'m','請等幾分鐘再試'); end if;
-    begin perform public._require_owner(p->>'token'); exception when others then return jsonb_build_object('ok',false,'m','這支手機沒有用老闆帳號登入新版 App'); end;
+    begin perform public._require_owner(p->>'token'); exception when others then return jsonb_build_object('ok',false,'exp',true,'m','老闆的登入過期了，要重新登入'); end;
     return jsonb_build_object('ok',true,'t',grp.new_sess('*',true,interval '7 days'));
   end if;
   select * into s from grp.sess where hash=grp.sha('sess:'||coalesce(p->>'t','')) and until>now();
