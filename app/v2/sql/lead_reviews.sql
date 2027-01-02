@@ -1,7 +1,7 @@
 -- 幹部考核（2027-01-02）。從 2027 年 1 月期（12/21–1/20）開始。只新增表和函式，可重複執行。要先跑 reviews.sql。還原：lead_reviews_rollback.sql
--- 誰看得到：老闆全部；幹部、儲備只有自己的，而且要老闆按「談完了」之後才看得到，看到的是那一刻凍結的內容。實發分紅、責任獎金只有老闆改得到。
+-- 誰看得到：老闆全部；幹部、儲備只有自己的，而且要老闆送出之後才看得到，看到的是那一刻凍結的內容。實發分紅、責任獎金只有老闆改得到。
 -- 項目、滿分、級距是設定，照期別記在 lead_review_cfg，不寫在程式庫裡。要改配分就加一筆新的起始期別，之前的期別不會變。
--- 自動統計沒有資料的項目就是「還沒有資料」：不當滿分也不當 0 分，沒有總分，也不能按談完。
+-- 自動統計沒有資料的項目就是「還沒有資料」：不當滿分也不當 0 分，沒有總分，也不能送出。
 create table if not exists public.lead_review_cfg (
   from_period text primary key check (from_period ~ '^\d{4}-(0[1-9]|1[0-2])$'),
   cfg jsonb not null
@@ -38,7 +38,7 @@ create table if not exists public.lead_review_signs (
   sign_image text not null,
   content jsonb not null
 );
--- 本期紀錄：正面、待改善。只有老闆看得到；談完之後本人在考核裡看得到
+-- 本期紀錄：正面、待改善。只有老闆看得到；送出之後本人在考核裡看得到
 create table if not exists public.lead_events (
   id bigint generated always as identity primary key,
   src_key text unique,
@@ -199,7 +199,7 @@ begin
   return _lead_json(p_period, p_employee, false)::json;
 end $$;
 
--- 談完了：把那一刻的內容凍結，本人才看得到。要全部都有分數
+-- 送出：把那一刻的內容凍結，本人才看得到。要全部都有分數
 create or replace function public.lead_rev_ask(p_token text, p_period text, p_employee text, p_ver int)
 returns json language plpgsql security definer set search_path = public as $$
 declare x lead_reviews; j jsonb;
@@ -212,7 +212,7 @@ begin
   return _lead_json(p_period, p_employee, false)::json;
 end $$;
 
--- 談完之後還要改：收回來，改完要重談、重簽。之前的簽名還留著
+-- 送出之後還要改：收回來，改完要重新送出、重簽。之前的簽名還留著
 create or replace function public.lead_rev_reopen(p_token text, p_period text, p_employee text)
 returns json language plpgsql security definer set search_path = public as $$
 begin

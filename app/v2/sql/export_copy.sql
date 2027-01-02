@@ -78,7 +78,7 @@ begin
       'rows', (select coalesce(json_agg(json_build_array(to_char(a.created_at at time zone 'Asia/Taipei', 'YYYY-MM-DD'), a.title, a.kind, p.store, e.name, to_char(p.signed_at at time zone 'Asia/Taipei', 'YYYY-MM-DD HH24:MI'),
         case when p.signed_at is not null then '已簽' when a.closed_at is not null then '沒簽，已結束' else '還沒簽' end) order by a.created_at desc, a.id desc, p.store desc, e.id), '[]'::json)
         from announcement_people p join announcements a on a.id = p.ann_id join employees e on e.id = p.employee_id where a.voided_at is null)),
-    json_build_object('name', '幹部考核', 'head', json_build_array('考核月份','門市','姓名','種類','總分','日常工作','老闆總評','本期紀錄','自動統計','應得分紅%','實發分紅%','責任獎金','茶譜獎金','柚香','這期的話','下個月要改的','談完時間','簽名時間'),
+    json_build_object('name', '幹部考核', 'head', json_build_array('考核月份','門市','姓名','種類','總分','日常工作','老闆總評','本期紀錄','自動統計','應得分紅%','實發分紅%','責任獎金','茶譜獎金','柚香','這期的話','下個月要改的','送出時間','簽名時間'),
       'rows', (select coalesce(json_agg(json_build_array(r.period, r.store, e.name, r.kind, j #> '{sum,total}', j #> '{sum,daily}', j #> '{sum,rev}', j #> '{sum,ev}', j #> '{sum,auto}', case when r.kind = '幹部' then j #> '{sum,due}' end, j -> 'pct',
         case r.duty when true then '發' when false then '不發' end, case r.tea when true then '發' when false then '不發' end, r.citrus, r.word, r.next_word,
         to_char(r.asked_at at time zone 'Asia/Taipei', 'YYYY-MM-DD HH24:MI'), to_char(r.signed_at at time zone 'Asia/Taipei', 'YYYY-MM-DD HH24:MI')) order by r.period desc, r.store desc, r.employee_id), '[]'::json)
@@ -86,6 +86,23 @@ begin
     json_build_object('name', '幹部紀錄', 'head', json_build_array('日期','姓名','正面或待改善','分類','內容','狀態'),
       'rows', (select coalesce(json_agg(json_build_array(v.on_date, e.name, case when v.good then '正面' else '待改善' end, v.cat, v.note, case when v.voided_at is null then '' else '已刪除' end) order by v.on_date desc, v.id desc), '[]'::json)
         from lead_events v join employees e on e.id = v.employee_id)),
+    json_build_object('name', '營收報表', 'head', json_build_array('日期','門市','班別','銷售總額','總折扣讓','營業額','UberEats','Foodpanda','LINE Pay','線上點','門市支出','應有現金','短溢','實際現有現金','銷售杯數','晚班營業額','晚班杯數','作廢發票張數','支出備註','填表人','送出時間'),
+      'rows', (select coalesce(json_agg(json_build_array(j -> 'day', r.store, r.shift, r.sales, r.disc, j -> 'rev', r.uber, r.panda, r.lp, r.web, r.exp, j -> 'should', j -> 'diff', r.cash, r.cups, r.pm_rev, r.pm_cups, r.inv, r.note, j -> 'who', to_char(r.at at time zone 'Asia/Taipei', 'YYYY-MM-DD HH24:MI')) order by r.day desc, r.store desc, r.shift desc), '[]'::json)
+        from rev_reports r, lateral (select _rev_row(r) j) q)),
+    json_build_object('name', '入庫', 'head', json_build_array('營收日期','門市','關帳金額','關帳短溢','員工實際現金','復點金額','復點差異','關帳人員','復點人員','當日杯數','信件','備註','入庫時間'),
+      'rows', (select coalesce(json_agg(json_build_array(d.day, d.store, d.should, d.diff, d.cash, d.recount, d.recount - d.cash, d.closer, coalesce(w.name, d.by_old), d.cups, d.mail, d.note, to_char(d.at at time zone 'Asia/Taipei', 'YYYY-MM-DD HH24:MI')) order by d.day desc, d.store desc), '[]'::json)
+        from deposits d left join employees w on w.id = d.by_id)),
+    json_build_object('name', '清潔表', 'head', json_build_array('哪一期','門市','種類','班別','項目','誰做的','做的日期','驗收'),
+      'rows', (select coalesce(json_agg(json_build_array(x.period, x.store, x.kind, x.shift, x.name, x.who, x.done, x.chk) order by x.period desc, x.store desc, x.kind, x.shift desc, x.sort), '[]'::json) from (
+        select m.period, i.store, i.kind, i.shift, i.name, i.sort, string_agg(w.name, '、' order by m.id) who, min(m.done_on) done,
+          (select e.name from clean_checks c join employees e on e.id = c.employee_id where c.removed_at is null and c.store = i.store and c.period = m.period and (c.item_id = i.id or c.item_id is null and i.kind = '每日' and c.shift = i.shift) limit 1) chk
+        from clean_marks m join clean_items i on i.id = m.item_id join employees w on w.id = m.employee_id where m.removed_at is null and m.period >= (now() at time zone 'Asia/Taipei')::date - 62 group by i.id, m.period) x)),
+    json_build_object('name', '報廢', 'head', json_build_array('日期','門市','品項','數量','單位','原因','備註','登記的人','登記時間'),
+      'rows', (select coalesce(json_agg(json_build_array(w.day, w.store, i.name, w.qty, i.unit, w.reason, w.note, coalesce(e.name, w.by_old), to_char(w.at at time zone 'Asia/Taipei', 'YYYY-MM-DD HH24:MI')) order by w.day desc, w.store desc, w.id desc), '[]'::json)
+        from waste_logs w join waste_items i on i.id = w.item_id left join employees e on e.id = w.by_id where w.voided_at is null)),
+    json_build_object('name', '幹部獎金', 'head', json_build_array('期別','門市','姓名','種類','柚香','分紅','多發','總額','送出時間'),
+      'rows', (select coalesce(json_agg(json_build_array(b.period, b.store, e.name, b.kind, b.citrus, b.div, b.extra, b.total, to_char(b.sent_at at time zone 'Asia/Taipei', 'YYYY-MM-DD HH24:MI')) order by b.period desc, b.store desc, b.kind desc, b.employee_id), '[]'::json)
+        from lead_bonus b join employees e on e.id = b.employee_id)),
     json_build_object('name', '來客數', 'head', json_build_array('月份','門市','來客數','客單價'),
       'rows', (select coalesce(json_agg(json_build_array(month, store, guests, ticket) order by month desc, store desc), '[]'::json) from report_traffic))
   );

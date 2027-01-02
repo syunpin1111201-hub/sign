@@ -1,10 +1,10 @@
-// 幹部考核：老闆打分、談完請他簽名；本人談完才看得到。從 2027 年 1 月期開始。共用的小工具在 home.js、kao.js
+// 幹部考核：老闆打分、送出；送出後本人在自己的 App 自己看、自己簽，不一定有面談。從 2027 年 1 月期開始。共用的小工具在 home.js、kao.js
 // 項目、滿分、級距都從資料庫來。自動統計沒有資料就寫「還沒有資料」，不當滿分也不當 0 分，也沒有總分。
 'use strict';
 const L0 = '2027-01', CIT = ['全額', '一半', '不發'];
 const freshLD = () => ({ p: kNow() < L0 ? L0 : kNow(), i: '', v: '打分', r: null, pend: 0, q: Promise.resolve(), w: {}, ev: '', ed: '', img: {} });
 let LD = null, LM = null;
-const LMSG = { ...KMSG, incomplete: '還有項目沒有分數，或是獎金還沒選', locked: '已經談完鎖住了，要改先按「還要改」', period_invalid: '這一期還不能打', date_invalid: '日期要在這一期裡面，不能填未來', name_required: '先寫發生什麼事' };
+const LMSG = { ...KMSG, incomplete: '還有項目沒有分數，或是獎金還沒選', locked: '已經送出鎖住了，要改先按「還要改」', period_invalid: '這一期還不能打', date_invalid: '日期要在這一期裡面，不能填未來', name_required: '先寫發生什麼事' };
 const lErr = e => LMSG[e.code] || kErr(e);
 const ldP = () => LD.r.v.people.find(x => x.employee_id === LD.i) || LD.r.v.people[0];
 const loadLD = () => call('lead_rev_load', { p_period: LD.p }).then(r => { LD.r = r; if (r.v && !r.v.people.some(x => x.employee_id === LD.i)) LD.i = (r.v.people.find(x => !x.done_at) || r.v.people[0] || {}).employee_id || ''; if (PAGE === 'kaolead' && !SIGN) { keep(); draw(1); } });
@@ -42,7 +42,7 @@ function lScore(x) {
   <div class="it"><b>茶譜獎金 <span class="amt">${f(x.tea_amt)}</span></b><span class="v"></span><small>茶譜考過才發。這個還沒有資料，先自己選。</small>${lSeg([['發'], ['不發', 'w']], x.tea == null ? null : x.tea ? 0 : 1, 'tea')}</div>`}</div>
  <div class="sec"><h2>寫給他的話</h2><span>可以不填</span></div>
  <div class="box"><label class="fl">這期的話<textarea data-in="l_word" maxlength="500">${esc(w.word)}</textarea></label><label class="fl">下個月要改的<textarea data-in="l_next" maxlength="500">${esc(w.next)}</textarea></label></div>
- <div class="lft"><b>${s.total == null ? '—' : n1(s.total)}</b><span>${LD.pend ? '存檔中…' : s.left ? `還有 ${s.left} 項` : x.done_at ? '打完了，面談時打開「他看到的」' : s.nodata ? '你的部分打好了' : x.kind === '儲備' ? `柚香${x.citrus}` : `應得 ${n1(s.due)}%，實發 ${n1(x.pct)}%`}</span><button class="cta" data-l="done"${s.left || x.done_at || LD.pend ? ' disabled' : ''}>${x.done_at ? '已打完' : '打完了'}</button></div>`;
+ <div class="lft"><b>${s.total == null ? '—' : n1(s.total)}</b><span>${LD.pend ? '存檔中…' : s.left ? `還有 ${s.left} 項` : x.done_at ? '打完了，到「他看到的」送出' : s.nodata ? '你的部分打好了' : x.kind === '儲備' ? `柚香${x.citrus}` : `應得 ${n1(s.due)}%，實發 ${n1(x.pct)}%`}</span><button class="cta" data-l="done"${s.left || x.done_at || LD.pend ? ' disabled' : ''}>${x.done_at ? '已打完' : '打完了'}</button></div>`;
 }
 // 本人看到的：要改進的在前面
 function lSee(x) {
@@ -58,13 +58,13 @@ function lSee(x) {
 }
 const lImg = (x, S) => S.img[x.id] ? `<img class="sgi" src="${esc(S.img[x.id])}" alt="簽名">` : '';
 const lSigned = (x, S) => `<div class="okd" style="margin-top:0">${ic('check')}<span>已簽名 ${when(x.signed_at)}</span></div>${lImg(x, S)}<div class="cs"><button data-l="img|${x.id}">${S.img[x.id] ? '收起簽名' : '看簽名'}</button></div>`;
-const lSign = (x, go, done) => openSign({ title: '幹部考核簽名', sub: `${kMon(x.period)}考核・${kPd(x.period)}`, name: x.name, store: x.store, body: `<div class="sgl"><span>總分</span><b>${n1(x.sum.total)}</b>${x.kind === '儲備' ? `<span>柚香獎金</span><b>${x.citrus}</b>` : `<span>實發分紅</span><b>${n1(x.pct)}%</b>`}</div>`, say: '我已經和可樂逐項確認這個月的考核內容。', go, done, err: lErr });
+const lSign = (x, go, done) => openSign({ title: '幹部考核簽名', sub: `${kMon(x.period)}考核・${kPd(x.period)}`, name: x.name, store: x.store, body: `<div class="sgl"><span>總分</span><b>${n1(x.sum.total)}</b>${x.kind === '儲備' ? `<span>柚香獎金</span><b>${x.citrus}</b>` : `<span>實發分紅</span><b>${n1(x.pct)}%</b>`}</div>`, say: '我已經看過這個月的考核內容。', go, done, err: lErr });
 function lHis(x) {
   if (x.asked_at) { const y = { ...x.snap, id: x.id, signed_at: x.signed_at };
     return `${lSee(y)}<div class="sec"><h2>考核簽名</h2><span>${x.signed_at ? '已簽名' : '等他簽名'}</span></div><div class="box">${x.signed_at ? lSigned(x, LD) : '<p style="margin:0">已經在他的 App 裡等他簽。他沒帶手機的話，也可以直接在這裡簽。</p><button class="cta" data-l="here">在這支手機簽</button>'}</div><button class="cta g" data-l="reopen">還要改</button>`; }
-  if (!x.done_at) return `<div class="box"><b>${esc(x.name)}現在什麼都看不到。</b><p class="fine" style="margin:6px 0 0">先回「打分」把分數打完，面談談完才給他看。</p></div>`;
-  const s = x.sum, no = s.nodata ? `自動統計還有 ${s.nodata} 項沒有資料，要有總分才能請他簽名。` : x.kind === '幹部' && (x.duty == null || x.tea == null) ? '責任獎金和茶譜獎金還沒選發不發。' : '';
-  return `${lSee(x)}<div class="sec"><h2>考核簽名</h2><span>還沒談</span></div><div class="box">${no ? `<p class="fine" style="margin:0">${no}</p>` : '<p style="margin:0">談完按一下，他自己的 App 就看得到，也可以簽名。按之前他什麼都看不到。</p>'}<button class="cta" data-l="ask"${no || busy || LD.pend ? ' disabled' : ''}>談完了，請他簽名</button></div>`;
+  if (!x.done_at) return `<div class="box"><b>${esc(x.name)}現在什麼都看不到。</b><p class="fine" style="margin:6px 0 0">先回「打分」把分數打完，送出之後他才看得到。</p></div>`;
+  const s = x.sum, no = s.nodata ? `自動統計還有 ${s.nodata} 項沒有資料，要有總分才能送出。` : x.kind === '幹部' && (x.duty == null || x.tea == null) ? '責任獎金和茶譜獎金還沒選發不發。' : '';
+  return `${lSee(x)}<div class="sec"><h2>考核簽名</h2><span>還沒送出</span></div><div class="box">${no ? `<p class="fine" style="margin:0">${no}</p>` : '<p style="margin:0">送出之後，他在自己的 App 就能自己看、自己簽名。送出之前他什麼都看不到。</p>'}<button class="cta" data-l="ask"${no || busy || LD.pend ? ' disabled' : ''}>送出給他看</button></div>`;
 }
 function pageKaoLead() {
   if (!LD) LD = freshLD();
@@ -72,7 +72,7 @@ function pageKaoLead() {
   const H = head('幹部考核', `${kMon(LD.p)}・${kPd(LD.p)}${P.length ? `，已打完 ${P.filter(y => y.done_at).length}／${P.length} 位` : ''}`, 'kao').replace('</div>', `<div class="ltw">${['打分', '他看到的'].map(t => `<button data-l="v|${t}" aria-pressed="${LD.v === t}">${t}</button>`).join('')}</div></div>`);
   const M = ms.length > 1 ? `<div class="cs" style="margin:0 0 12px">${ms.map(p => `<button data-l="m|${p}" aria-pressed="${p === LD.p}">${kMon(p)}期</button>`).join('')}</div>` : '', B = t => H + `<div class="body">${M}<div class="box"><p class="fine" style="margin:0">${t}</p></div></div>`;
   if (!r) return B('載入中…'); if (!r.v) return B(r.err === 'period_invalid' ? '這一期還不能打。' : kBad(r)); if (!x) return B('沒有幹部的名單。');
-  return H + `<div class="body">${M}<div class="jump">${P.map(y => `<button data-l="p|${esc(y.employee_id)}" class="${y.done_at ? 'ok' : ''}" aria-pressed="${y === x}">${esc(y.name)}</button>`).join('')}</div>${LD.v !== '打分' ? lHis(x) : x.asked_at ? `${lTop(x.snap)}<div class="box" style="margin-top:12px"><p style="margin:0">${x.signed_at ? '已經簽名' : '已經談完，在等他簽名'}，分數鎖住了。</p><button class="cta g" data-l="reopen">還要改</button></div>` : lScore(x)}</div>`;
+  return H + `<div class="body">${M}<div class="jump">${P.map(y => `<button data-l="p|${esc(y.employee_id)}" class="${y.done_at ? 'ok' : ''}" aria-pressed="${y === x}">${esc(y.name)}</button>`).join('')}</div>${LD.v !== '打分' ? lHis(x) : x.asked_at ? `${lTop(x.snap)}<div class="box" style="margin-top:12px"><p style="margin:0">${x.signed_at ? '已經簽名' : '已經送出，在等他簽名'}，分數鎖住了。</p><button class="cta g" data-l="reopen">還要改</button></div>` : lScore(x)}</div>`;
 }
 function leadKeep(k, v) {
   if (!LD) return; if (k === 'ev' || k === 'ed') LD[k] = v; else { const w = LD.w[LD.i]; if (w) w[k] = v; }
@@ -97,6 +97,6 @@ function leadClick(c, b) {
   if (a === 'ev') { const t = LD.ev.trim(), d = LD.ed || lEnd(LD.p); if (!t) { toast('先寫發生什麼事'); return; } ldSend('lead_rev_event', { p_employee: id, p_id: null, p_date: d, p_good: y === '1', p_note: t, p_void: false }, () => { LD.ev = ''; const e = document.querySelector('[data-in="l_ev"]'); if (e) e.value = ''; }); draw(1); return; }
   if (a === 'flip' || a === 'del') { const e = x.ev.find(q => String(q.id) === y); if (a === 'del' && !confirm(`刪掉「${e.t}」？`)) return; b.disabled = true; ldSend('lead_rev_event', { p_employee: id, p_id: e.id, p_date: null, p_good: a === 'flip' ? !e.g : null, p_note: null, p_void: a === 'del' }); return; }
   if (a === 'ask') { ldSend('lead_rev_ask', { p_employee: id, p_ver: x.ver }, () => toast('他的 App 看得到了')); draw(1); D.at = 0; return; }
-  if (a === 'reopen') { if (!confirm(x.signed_at ? '他已經簽過名，改了要重新談、重新簽。要改嗎？' : '收回來之後他就看不到了，改完要再按一次談完。要改嗎？')) return; LD.v = '打分'; ldSend('lead_rev_reopen', { p_employee: id }); D.at = 0; return; }
+  if (a === 'reopen') { if (!confirm(x.signed_at ? '他已經簽過名，改了要重新送出，他要再簽一次。要改嗎？' : '收回來之後他就看不到了，改完要再送出一次。要改嗎？')) return; LD.v = '打分'; ldSend('lead_rev_reopen', { p_employee: id }); D.at = 0; return; }
   if (a === 'here') { const y2 = { ...x.snap, id: x.id }; return lSign(y2, img => rpc('lead_rev_sign_here', { p_token: ME.token, p_id: x.id, p_ver: x.ver, p_image: img }), () => { D.at = 0; loadLD(); }); }
 }

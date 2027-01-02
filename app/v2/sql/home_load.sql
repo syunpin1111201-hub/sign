@@ -1,5 +1,5 @@
 -- 新版首頁：班表讀取＋首頁一次拿完（2027-01-02）。只新增表和函式，不動既有的表、函式、資料。可重複執行。
--- 要先跑 home_batch1.sql、receipts.sql、reviews.sql、lead_reviews.sql、announcements.sql。還原：home_load_rollback.sql
+-- 要先跑 home_batch1.sql、receipts.sql、reviews.sql、lead_reviews.sql、announcements.sql、daily_job.sql、lead_bonus.sql。還原：home_load_rollback.sql
 
 -- 班表上用一個字代表的支援的人（對照真名的內容只放在資料庫，不放程式庫）
 create table if not exists public.shift_alias (
@@ -93,6 +93,7 @@ begin
     'slip', (select count(*) from receipts x where x.employee_id = e.id and x.place = '員工App' and x.voided_at is null and x.signed_at is null),
     'rev', (select count(*) from lead_reviews x where x.employee_id = e.id and x.asked_at is not null and x.signed_at is null),   -- 只有幹部考核；一般員工和儲備的考核在老闆手機上簽
     'ann', (select count(*) from announcement_people p join announcements x on x.id = p.ann_id where p.employee_id = e.id and p.signed_at is null and x.voided_at is null and x.closed_at is null));
+  r := r || jsonb_build_object('job', case when e.system_role = '老闆' then (select jsonb_object_agg(s.code, _job_sum(s.code, _job_day())) from stores s) else jsonb_build_object(e.store, _job_sum(e.store, _job_day()) - case when e.system_role = '幹部' then '' else 'dep' end) end);
   if e.system_role in ('老闆','幹部') then
     r := r || jsonb_build_object('stores', (select jsonb_object_agg(s.code, jsonb_build_object(
       'shift', _shift_json(s.code, a, z),
@@ -100,7 +101,8 @@ begin
       from stores s where e.system_role = '老闆' or s.code = e.store));
   end if;
   if e.system_role = '幹部' then
-    r := r || jsonb_build_object('kao', (select jsonb_build_object('total', count(*), 'n', count(x.submitted_at)) from _rev_targets(p_month, e.store) t
+    r := r || jsonb_build_object('lb', (select jsonb_build_object('period', b.period, 'total', b.total, 'at', b.sent_at) from lead_bonus b where b.employee_id = e.id order by b.period desc limit 1),
+      'kao', (select jsonb_build_object('total', count(*), 'n', count(x.submitted_at)) from _rev_targets(p_month, e.store) t
       left join reviews x on x.period = p_month and x.employee_id = t.id where t.kind = '員工'));
   end if;
   if e.system_role = '老闆' then

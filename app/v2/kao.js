@@ -115,7 +115,7 @@ function pageLead() {
   if (!KL) KL = { p: kNow(), n: '', r: null };
   const now = kNow(), early = +today().slice(8) <= 5, r = KL.r, H = (x) => asView() + head('打員工考核', `${kMon(KL.p)}・${kPd(KL.p)}${x || ''}`);
   const ms = early ? `<div class="cs" style="margin:0 0 12px">${[now, addMonths(now, -1)].map(p => `<button data-k="lm|${p}" aria-pressed="${p === KL.p}">${kMon(p)}期</button>`).join('')}</div>` : '';
-  const mine = `<div class="sec"><h2>我的幹部考核</h2></div>${line('chart', '看可樂打的分數', '談完才看得到', 'kaomy')}`;
+  const mine = `<div class="sec"><h2>我的幹部考核</h2></div>${line('chart', '看可樂打的分數', '可樂送出後就看得到', 'kaomy')}`;
   if (!r) return H() + `<div class="body">${ms}<div class="box"><p class="fine" style="margin:0">載入中…</p></div></div>`;
   if (!r.v) return H() + `<div class="body">${ms}<div class="box"><p class="fine" style="margin:0">${kBad(r)}</p></div></div>`;
   const P = r.v.people, x = P.find(y => y.id === KL.n);
@@ -137,7 +137,7 @@ function pageKaoMy() {
   const H = (x) => asView() + head('我的幹部考核', `${x ? x + '，' : ''}只有你和可樂看得到`);
   if (!KM) return H() + kLoad('載入中…'); if (!KM.v) return H() + kLoad(kBad(KM));
   const L = [...LM.v].sort((a, b) => a.period < b.period ? 1 : -1);
-  if (!L.length) return H() + kLoad('可樂跟你談完之後，分數會出現在這裡。以前的先看舊版。');
+  if (!L.length) return H() + kLoad('可樂送出之後，分數會出現在這裡。以前的先看舊版。');
   const r = L.find(x => x.period === KM.p) || L.find(x => !x.signed_at) || L[0];
   return H(`${kMon(r.period)}・${kPd(r.period)}`) + `<div class="body"><div class="jump">${L.map(x => `<button data-k="my|${x.period}" aria-pressed="${x === r}">${kMon(x.period)}</button>`).join('')}</div>${lSee(r)}<div class="sec"><h2>考核簽名</h2><span>${r.signed_at ? '已簽名' : '還沒簽'}</span></div><div class="box">${r.signed_at ? lSigned(r, LM) : `<p style="margin:0">看過沒問題再簽。有問題先不要簽，跟可樂說。</p><button class="cta" data-l="sign|${r.id}">簽名</button>`}</div></div>`;
 }
