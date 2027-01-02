@@ -104,7 +104,17 @@ begin
       'rows', (select coalesce(json_agg(json_build_array(b.period, b.store, e.name, b.kind, b.citrus, b.div, b.extra, b.total, to_char(b.sent_at at time zone 'Asia/Taipei', 'YYYY-MM-DD HH24:MI')) order by b.period desc, b.store desc, b.kind desc, b.employee_id), '[]'::json)
         from lead_bonus b join employees e on e.id = b.employee_id)),
     json_build_object('name', '來客數', 'head', json_build_array('月份','門市','來客數','客單價'),
-      'rows', (select coalesce(json_agg(json_build_array(month, store, guests, ticket) order by month desc, store desc), '[]'::json) from report_traffic))
+      'rows', (select coalesce(json_agg(json_build_array(month, store, guests, ticket) order by month desc, store desc), '[]'::json) from report_traffic)),
+    json_build_object('name', '劃假', 'head', json_build_array('哪一期開始','日期','門市','姓名','班別','假別','狀態','劃的時間'),
+      'rows', (select coalesce(json_agg(json_build_array(l.per, l.day, l.store, e.name, l.shift, l.kind, case when l.cancelled_at is not null then '取消（' || coalesce(l.why, '') || '）' when l.wait then '候補' else '' end, to_char(l.at at time zone 'Asia/Taipei', 'YYYY-MM-DD HH24:MI')) order by l.day desc, l.store desc, l.id), '[]'::json)
+        from leaves l join employees e on e.id = l.employee_id)),
+    json_build_object('name', '特休', 'head', json_build_array('門市','姓名','這期從','到','應休','還剩'),
+      'rows', (select coalesce(json_agg(json_build_array(e.store, e.name, t.s, t.e, t.days, _tx_left(e.id, null)) order by e.store desc, e.id), '[]'::json) from tx_state t join employees e on e.id = t.employee_id where e.status <> '離職')),
+    json_build_object('name', '尚欠時數', 'head', json_build_array('日期','門市','姓名','增減時數','備註','狀態'),
+      'rows', (select coalesce(json_agg(json_build_array(coalesce(o.span, to_char(o.day, 'YYYY-MM-DD')), e.store, e.name, o.hours, o.note, case when o.voided_at is not null then '已刪除' else '' end) order by e.store desc, e.id, coalesce(o.old_row, 1000000 + o.id) desc), '[]'::json) from owe_logs o join employees e on e.id = o.employee_id)),
+    json_build_object('name', '考試成績', 'head', json_build_array('交卷時間','門市','姓名','考試','分數','答對','題數','結果','離開 App 次數','開考的人','錯的題目'),
+      'rows', (select coalesce(json_agg(json_build_array(to_char(x.submitted_at at time zone 'Asia/Taipei', 'YYYY-MM-DD HH24:MI'), x.store, e.name, x.kind, x.score, x.right_n, x.total, case when x.pass then '通過' else '未通過' end, x.leaves, coalesce(o.name, x.opened_old),
+        (select string_agg(concat_ws('｜', w ->> 't', w ->> 's'), '、') from jsonb_array_elements(x.wrong) w)) order by x.submitted_at desc), '[]'::json) from exams x join employees e on e.id = x.employee_id left join employees o on o.id = x.opened_by where x.submitted_at is not null))
   );
 end $$;
 

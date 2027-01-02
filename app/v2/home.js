@@ -79,7 +79,7 @@ function loadHome() {
       const v = r.v; L.mine = { v: v.mine }; L.slip = v.slip;
       SH.me = { ...SH.me, [ym]: { v: v.me.filter(x => x.date < nx) }, [nx]: { v: v.me.filter(x => x.date >= nx) } };
       Object.keys(v.stores || {}).forEach(k => { SH[k] = { ...SH[k], [ym]: { v: v.stores[k].shift } }; });
-      L.job = v.job; L.lb = v.lb; L.rev = v.rev; L.ann = v.ann; L.kao = v.kao; L.talk = v.talk; L.anno = v.anno; L.chg = v.chg; L.wsign = v.wsign;
+      L.job = v.job; L.lb = v.lb; L.rev = v.rev; L.ann = v.ann; L.kao = v.kao; L.talk = v.talk; L.anno = v.anno; L.chg = v.chg; L.wsign = v.wsign; ['exam', 'owe', 'lv', 'exams', 'clash', 'trial', 'owetodo'].forEach(k => { L[k] = v[k]; });
       L.res = v.stores ? Object.fromEntries(Object.keys(v.stores).map(k => [k, v.stores[k].res])) : null;
       L.loans = v.loans; L.slips = v.slips; L.todo = v.todo ? { v: v.todo } : {};
       L.skill = v.skill && v.skill.some(x => x.s) ? { v: v.skill } : { soon: 1 };
@@ -180,10 +180,10 @@ const head = (t, x, back) => `<div class="kh"><button class="bk" data-go="${back
 const NAV = {
   老闆: [['home', '首頁', 'home'], ['chart', '報表', 'rep'], ['add', '輸入', 'add'], ['star', '考核', 'kao'], ['id', '員工', 'emp'], ['user', '更多', 'more']],
   幹部: [['home', '首頁', 'home'], ['week', '店裡班表', 'shop'], ['cal', '我的班', 'my'], ['star', '考核', 'kao'], ['user', '更多', 'more']],
-  員工: [['home', '首頁', 'home'], ['week', '班表', 'my'], ['note', '公告', 'ann'], ['coin', '借支', 'myloan'], ['user', '我的', 'more']]
+  員工: [['home', '首頁', 'home'], ['cal', '劃假', 'lv'], ['week', '班表', 'my'], ['note', '公告', 'ann'], ['user', '我的', 'more']]
 };
-const UNDER = { exp: 'add', pub: 'add', slip: 'add', loannew: 'add', sch: 'home', todo: 'home', loan: 'home', kaolead: 'kao', lbon: 'add', job: 'home', jcln: 'home', jrev: 'home', jwas: 'home', jdep: 'home', jboss: 'home' };
-const nav = () => { const N = NAV[VIEW], on = N.some(x => x[2] === PAGE) ? PAGE : UNDER[PAGE] || 'more'; return `<div class="nav" style="grid-template-columns:repeat(${N.length},minmax(0,1fr))">${N.map(x => `<button class="${x[2] === on ? 'on' : ''}${x[0] === 'add' ? ' pl' : ''}" data-go="${x[2]}">${ic(x[0])}${x[1]}${x[2] === 'ann' && D.ann ? `<i class="nb">${D.ann}</i>` : ''}</button>`).join('')}</div>`; };
+const UNDER = { exp: 'add', pub: 'add', slip: 'add', loannew: 'add', sch: 'home', todo: 'home', loan: 'home', kaolead: 'kao', lbon: 'add', job: 'home', jcln: 'home', jrev: 'home', jwas: 'home', jdep: 'home', jboss: 'home', exam: 'home' };
+const nav = () => { const N = NAV[VIEW], on = N.some(x => x[2] === PAGE) ? PAGE : PAGE === 'exams' ? (VIEW === '老闆' ? 'add' : 'home') : UNDER[PAGE] || 'more'; return `<div class="nav" style="grid-template-columns:repeat(${N.length},minmax(0,1fr))">${N.map(x => `<button class="${x[2] === on ? 'on' : ''}${x[0] === 'add' ? ' pl' : ''}" data-go="${x[2]}">${ic(x[0])}${x[1]}${x[2] === 'ann' && D.ann ? `<i class="nb">${D.ann}</i>` : ''}</button>`).join('')}</div>`; };
 const line = (i, t, x, go) => `<button class="say b" data-go="${go}">${ic(i)}<span><b>${t}</b>${x ? `<small>${x}</small>` : ''}</span><span class="go">${ic('go')}</span></button>`;
 const old = (L, t) => `<div class="box soonb"><h3>${t || '還沒接，先用舊版'}</h3><p>${L.join('、')}</p><a class="cta g" href="${OLD}">打開舊版</a></div>`;
 const row = (i, c, t, x, pl, go, red) => `<button class="row" data-go="${go}"><span class="dot" style="--c:${C[c]}">${ic(i)}</span><span><b>${t}</b><small>${x}</small></span><span class="pill${red ? ' red' : ''}">${pl}</span></button>`;
@@ -209,6 +209,9 @@ function homeBoss() {
   if (D.slips) rows.push(row('slip', 'yam', '簽收單還沒簽', '要當面簽的，點進去選人', D.slips + ' 張', 'slip', 1));
   if (R) { const n = STORES.map(k => (R[k] || []).length); if (n[0] + n[1]) rows.push(row('door', 'pink', '離職還沒辦完', per(0, (k, i) => n[i] ? `${k} ${n[i]} 位` : '') + '，離職單或制服還沒好', n[0] + n[1] + ' 位', 'res')); }
   if (T.v) T.v.filter(t => !t.done && todoDays(t) <= 1).forEach(t => rows.push(row('note', 'red', esc(t.title), esc(t.note || '每月待辦'), todoWhen(t), 'todo', todoDays(t) <= 0)));
+  if (D.clash) rows.push(row('cal', 'red', '同一天太多人休', '還沒截止，可以先喬', D.clash + ' 天', 'lvb', 1));
+  if (D.owetodo) rows.push(row('clock', 'pink', '劃了欠休', '要不要記進尚欠時數', D.owetodo + ' 天', 'owe'));
+  if (D.trial) rows.push(row('star', 'sky', '轉正考核', '果汁考過滿 30 天', D.trial + ' 位', 'exams'));
   if (D.anno) rows.push(row('note', 'sky', '公告還沒簽完', '點進去看是誰', D.anno + ' 份', 'ann'));
   const broke = !!D.bad, d = today(), next = T.v && T.v.filter(t => !t.done).sort((a, b) => todoDays(a) - todoDays(b))[0];
   const owe = L ? L.filter(x => x.paid).reduce((t, x) => t + x.balance, 0) : null;
@@ -227,6 +230,8 @@ const shiftTxt = d => {
 function homeMe() {
   const lead = VIEW === '幹部', d = today(), a = shiftTxt(d), b = shiftTxt(addDaysYmd(d, 1)), rows = [];
   const mine = (D.mine && D.mine.v) || [], sign = mine.filter(x => x.status === '進行中' && x.sign_state === '待簽名'), owe = mine.filter(x => x.status === '進行中' && x.disbursed_at).reduce((t, x) => t + x.balance, 0);
+  const ex = D.exam, lv = D.lv, es = D.exams;
+  if (ex && /待考|作答中/.test(ex.state)) rows.push(row('pen', 'red', ex.kind + '考試', ex.state === '待考' ? `開好了，${ex.left} 分鐘內要開始` : '還沒交卷，點進去繼續寫', '現在', 'exam', 1));
   if (sign.length) rows.push(row('coin', 'tea', '借支單要簽名', '打開看金額，沒問題再簽', sign.length + ' 張', 'myloan', 1));
   if (D.slip) rows.push(row('slip', 'yam', '簽收單要簽名', '金額對了再簽，可以一次簽完', D.slip + ' 張', 'slipmy', 1));
   if (D.rev && lead) rows.push(row('star', 'blue', '幹部考核要簽名', '看過分數，沒問題再簽', D.rev + ' 張', 'kaomy', 1));
@@ -234,13 +239,18 @@ function homeMe() {
   const q = lead && D.kao; if (q && q.n < q.total) rows.push(row('star', 'tea', '打員工考核', `${+d.slice(5, 7)} 月期，${+d.slice(5, 7)}/23 前`, `${q.n}／${q.total}`, 'kao', +d.slice(8) >= 20));
   const jl = jobLeft(); if (jl) rows.push(row('broom', 'blue', lead ? '店裡今天要核對' : '今天要填的', jl.join('、') || '都填好了', jl.length ? jl.length + ' 件' : '完成', 'job'));
   if (lead && D.lb) rows.push(row('coin', 'yam', '獎金公告', `${+D.lb.period.slice(5)} 月期，點開看怎麼算的`, money(D.lb.total), 'lbmy'));
+  if (lead && es && (es.open || es.done)) rows.push(row('pen', 'blue', '今天的考試', [es.open && `${es.open} 場還在考`, es.done && `${es.done} 場考完了`].filter(Boolean).join('，'), '看成績', 'exams'));
+  if (lead && D.clash) rows.push(row('cal', 'red', '同一天太多人休', '店裡有人劃到同一天，先喬一下', D.clash + ' 天', 'lv'));
+  if (lv && !isOwner()) { const n = Math.round((Date.parse(lv.dl) - Date.parse(d)) / 864e5); if (lv.grant > 0) rows.push(row('cal', 'tea', '多劃假可以選了', `可樂開給你，還有 ${lv.grant} 天沒選`, '還沒選', 'lv', 1)); if (!lv.n && !lv.fx && n <= 7) rows.push(row('cal', 'tea', '劃假', `${md(lv.s)}–${md(lv.e)} 還沒劃`, n > 0 ? `剩 ${n} 天` : '今天截止', 'lv', n <= 1)); }
   const res = lead && D.res && D.res[myStore()] || []; if (res.length) rows.push(row('door', 'pink', '離職待完成', '手寫離職單、制服歸還', res.length + ' 位', 'res'));
   const shop = lead && pubd(myStore(), d) ? dayOf(myStore(), d) : null;
   return `${asView()}<div class="hero">${hello()}<div class="shift"><div><div class="k">今天的班</div><div class="n${a[0].length > 3 ? ' s' : ''}">${esc(a[0])}</div><div class="h">${esc(a[1])}</div>${a[2] ? `<span class="tag">${ic('pin')}在${esc(a[2])}</span>` : shop ? `<span class="tag">${ic('user')}今天店裡 ${new Set(shop.map(x => x.n)).size} 人</span>` : '<div style="height:14px"></div>'}<div class="t2" style="margin-top:0">明天：${esc([b[0], b[1]].filter(Boolean).join(' '))}</div></div><div class="cupbox">${cup('me', .8, lead ? C.red : C.tea)}</div></div></div>
  <div class="body"><div class="sec" style="margin-top:0"><h2>${lead ? '今天要處理' : '還沒完成的事'}</h2><span>${rows.length ? rows.length + ' 件' : ''}</span></div><div class="list low">${rows.join('') || `<p class="ld">${D.bad ? '沒讀到，等一下再打開看看' : D.at ? '新版這裡沒有要做的事' : '載入中…'}</p>`}</div>
  ${lead ? `<div class="sec"><h2>今天店裡</h2><span>${md(d)}（${WD[dow(d)]}）</span></div><button class="ros" data-go="shop">${shop ? roster(d, [myStore()]) : `<p class="fine" style="margin:0">${shiftMsg(myStore(), d.slice(0, 7)) || '今天的班表還沒發到新版'}</p>`}</button>` : ''}
  ${owe ? line('coin', `借支還剩 ${f(owe)} 元`, '看每一筆和扣款月份', 'myloan') : ''}
- ${old(lead ? ['開考試', '留茶湯', '週報'] : ['劃假', '考試', '留茶湯'])}</div>`;
+ ${D.owe > 0 ? `<div class="say b"><span class="ow">${ic('clock')}</span><span><b>尚欠時數 ${f1(D.owe)} 小時</b><small>只有你和可樂看得到，要補班找可樂</small></span></div>` : ''}
+ ${lead ? line('pen', '幫員工開考試', '果汁、茶譜，要在現場考', 'exams') : ''}
+ ${old(lead ? ['留茶湯', '週報'] : ['留茶湯'])}</div>`;
 }
 
 // ---------- 各頁 ----------
@@ -265,7 +275,7 @@ function pageTodo() {
   const T = D.todo || {}, ym = today().slice(0, 7);
   return head('每月待辦', `${+ym.slice(5)} 月，做完打勾`) + `<div class="body">${T.v ? `<div class="list">${T.v.map(t => `<div class="row td"><span class="dot" style="--c:${t.done ? '#CDBDA6' : todoDays(t) < 0 ? C.red : C.blue};font-size:16px;font-weight:900">${t.day > 30 ? '底' : t.day}</span><span><b>${esc(t.title)}</b><small>${esc(t.note || '')}</small>${t.commands.length ? `<span class="cs">${t.commands.map(c => `<button data-cp="${esc(c)}">複製 ${esc(c)}</button>`).join('')}</span>` : ''}</span><button class="ckb" data-ck="${t.id}" aria-pressed="${t.done}">${t.done ? '完成' : '打勾'}</button></div>`).join('') || '<p class="ld">還沒有待辦項目</p>'}</div><p class="fine">這裡打勾只記在新版，舊版的勾不會跟著變。</p>` : old(['每月待辦'])}</div>`;
 }
-const pageAdd = () => head('快速輸入', '臨時要記的都在這裡') + `<div class="body"><div class="list">${[['coin', 'tea', '打支出', '項目、金額，送出就好', 'exp'], ['send', 'blue', '發班表', '從 Google 班表發到新版', 'pub'], ['note', 'brown', '借支單', '一般借支、分期借支', 'loannew'], ['slip', 'yam', '簽收單', '獎金、補助、薪資，選人一次簽完', 'slip'], ['star', 'sky', '幹部獎金', '填多發，送出幹部才看得到', 'lbon'], ['user', 'pink', '新增員工', '員工資料裡面按新增', 'emp']].map(x => `<button class="row" data-go="${x[4]}"><span class="dot" style="--c:${C[x[1]]}">${ic(x[0])}</span><span><b>${x[2]}</b><small>${x[3]}</small></span><span class="go">${ic('go')}</span></button>`).join('')}</div><div style="height:14px"></div>${old(['登記紅榜', '開考試', '多劃假', '補資料', '考勤', '現場抽查', '拜訪地點', '開會內容'])}</div>`;
+const pageAdd = () => head('快速輸入', '臨時要記的都在這裡') + `<div class="body"><div class="list">${[['coin', 'tea', '打支出', '項目、金額，送出就好', 'exp'], ['send', 'blue', '發班表', '從 Google 班表發到新版', 'pub'], ['note', 'brown', '借支單', '一般借支、分期借支', 'loannew'], ['slip', 'yam', '簽收單', '獎金、補助、薪資，選人一次簽完', 'slip'], ['star', 'sky', '幹部獎金', '填多發，送出幹部才看得到', 'lbon'], ['pen', 'red', '開考試', '開考、看成績、轉正考核', 'exams'], ['cal', 'blue', '多劃假', '有人要多休，從這裡開給他', 'lvb'], ['user', 'pink', '新增員工', '員工資料裡面按新增', 'emp']].map(x => `<button class="row" data-go="${x[4]}"><span class="dot" style="--c:${C[x[1]]}">${ic(x[0])}</span><span><b>${x[2]}</b><small>${x[3]}</small></span><span class="go">${ic('go')}</span></button>`).join('')}</div><div style="height:14px"></div>${old(['登記紅榜', '補資料', '考勤', '現場抽查', '拜訪地點', '開會內容'])}</div>`;
 // 打支出
 const PAY = ['現金', '轉帳', '信用卡'], SPLIT = ['一人一半', '全部熱河', '全部鳳山中山'];
 const newKey = () => Date.now().toString(36) + '-' + Array.from(crypto.getRandomValues(new Uint8Array(8)), x => x.toString(16).padStart(2, '0')).join('');
@@ -397,20 +407,20 @@ const loadCopy = () => call('export_status').then(r => { CP = r; if (PAGE === 'c
 function pageCopy() {
   const v = CP && CP.v, at = v && v.last_at;
   return head('檔案抄本', '新版的資料，自動抄一份到 Google 檔案') + `<div class="body"><div class="box">${!CP ? '<p class="fine" style="margin:0">載入中…</p>' : !v ? `<p class="fine" style="margin:0">${fail(CP)}，等一下再打開看看。</p>` : `<h3>${at ? '上次更新 ' + when(at) : v.linked ? '連上了，還沒抄過' : '還沒連上'}</h3>${v.error ? '<p class="fine">最近一次沒有抄成功，會自己再試。</p>' : ''}${v.url ? `<a class="cta" href="${esc(v.url)}" target="_blank" rel="noopener">打開檔案</a>` : ''}`}</div>
- <div class="box"><p class="fine" style="margin-top:0">有：員工資料、調薪、借支、扣款、支出、簽收單、職能、考核、幹部考核、公告簽名、來客數、營收報表、入庫、清潔表、報廢、幹部獎金。</p><p class="fine">每 10 分鐘看一次，有變才更新。要改資料在 App 改，檔案裡改的不會回來。</p><p class="fine">檔案裡有薪資和借支，不要分享給別人。</p></div></div>`;
+ <div class="box"><p class="fine" style="margin-top:0">有：員工資料、調薪、借支、扣款、支出、簽收單、職能、考核、幹部考核、公告簽名、來客數、營收報表、入庫、清潔表、報廢、幹部獎金、劃假、特休、尚欠時數、考試成績。</p><p class="fine">每 10 分鐘看一次，有變才更新。要改資料在 App 改，檔案裡改的不會回來。</p><p class="fine">檔案裡有薪資和借支，不要分享給別人。</p></div></div>`;
 }
 const pageSoon = (t, L) => () => head(t, '') + `<div class="body">${old(L)}</div>`;
 const pageMore = () => {
   const o = VIEW === '老闆', l = VIEW === '幹部';
-  return asView() + head(NAV[VIEW][NAV[VIEW].length - 1][1], '') + `<div class="body">${o ? line('week', '兩店班表', '', 'sch') + line('coin', '借支', '總表、扣款清單、新增', 'loan') + line('slip', '簽收單', '開單、當面簽、看紀錄', 'slip') + line('door', '離職待完成', '離職單、制服歸還', 'res') + line('note', '公告', '發公告、誰還沒簽', 'ann') + line('broom', '兩店填的內容', '營收、清潔、報廢、入庫', 'jboss') + line('star', '幹部獎金', '柚香、分紅、多發', 'lbon') + line('check', '每月待辦', '', 'todo') + line('out', '檔案抄本', '資料自動抄一份到 Google 檔案', 'copy') : l ? line('broom', '核對', '清潔、營收、報廢、入庫', 'job') + line('note', '公告', '簽名、店裡誰還沒簽', 'ann') + line('id', '員工資料', '自己店的', 'emp') + line('door', '離職待完成', '', 'res') + line('chart', '我的幹部考核', '', 'kaomy') + line('star', '我的獎金公告', '', 'lbmy') + line('coin', '我的借支', '', 'myloan') + line('slip', '我的簽收單', '簽名、看簽過的', 'slipmy') : line('broom', '今天要填的', '清潔、營收、報廢', 'job') + line('coin', '我的借支', '', 'myloan') + line('slip', '我的簽收單', '簽名、看簽過的', 'slipmy')}
- <div style="height:14px"></div>${old(o ? ['留茶湯', '幹部週報', '劃假', '今天核對', '查詢', '手機通知'] : l ? ['考試', '留茶湯', '週報', '劃假', '拜訪'] : ['劃假', '考試', '留茶湯', '拜訪', '開會內容', '欠時數', '對可樂說'])}
+  return asView() + head(NAV[VIEW][NAV[VIEW].length - 1][1], '') + `<div class="body">${o ? line('week', '兩店班表', '', 'sch') + line('coin', '借支', '總表、扣款清單、新增', 'loan') + line('slip', '簽收單', '開單、當面簽、看紀錄', 'slip') + line('door', '離職待完成', '離職單、制服歸還', 'res') + line('cal', '劃假', '誰還沒劃、多劃假、特休', 'lvb') + line('clock', '尚欠時數', '誰欠多少、記一筆', 'owe') + line('pen', '考試', '開考、成績、茶譜獎金名單', 'exams') + line('note', '公告', '發公告、誰還沒簽', 'ann') + line('broom', '兩店填的內容', '營收、清潔、報廢、入庫', 'jboss') + line('star', '幹部獎金', '柚香、分紅、多發', 'lbon') + line('check', '每月待辦', '', 'todo') + line('out', '檔案抄本', '資料自動抄一份到 Google 檔案', 'copy') : l ? line('broom', '核對', '清潔、營收、報廢、入庫', 'job') + line('cal', '劃假', '劃自己的、看店裡誰休', 'lv') + line('pen', '幫員工開考試', '看店裡的成績', 'exams') + line('note', '公告', '簽名、店裡誰還沒簽', 'ann') + line('id', '員工資料', '自己店的', 'emp') + line('door', '離職待完成', '', 'res') + line('chart', '我的幹部考核', '', 'kaomy') + line('star', '我的獎金公告', '', 'lbmy') + line('pen', '我的考試', '', 'exam') + line('coin', '我的借支', '', 'myloan') + line('slip', '我的簽收單', '簽名、看簽過的', 'slipmy') : line('broom', '今天要填的', '清潔、營收、報廢', 'job') + line('pen', '考試', '考試、看錯的題目', 'exam') + line('coin', '我的借支', '', 'myloan') + line('slip', '我的簽收單', '簽名、看簽過的', 'slipmy')}
+ <div style="height:14px"></div>${old(o ? ['留茶湯', '幹部週報', '查詢', '手機通知'] : l ? ['留茶湯', '週報', '拜訪'] : ['留茶湯', '拜訪', '開會內容', '對可樂說'])}
  ${isOwner() && o ? `<div class="sec"><h2>看別人的畫面</h2><span>用你的帳號看排版</span></div><div class="cs"><button data-view="幹部">幹部畫面</button><button data-view="員工">員工畫面</button></div>` : ''}<div class="two2 eq"><button class="cta g" data-pw="1">改密碼</button><button class="cta g" data-out="1">登出</button></div></div>`;
 };
-const PAGES = { home: () => VIEW === '老闆' ? homeBoss() : homeMe(), sch: pageSch, shop: pageShop, my: pageMy, todo: pageTodo, add: pageAdd, exp: pageExp, pub: pagePub, copy: pageCopy, slip: () => pageSlip(), slipmy: () => pageSlipMy(), more: pageMore, rep: pageRep, kaolead: pageKaoLead, kao: pageKao, kaomy: pageKaoMy, ann: pageAnn, job: pageJob, jcln: pageJCln, jrev: pageJRev, jwas: pageJWas, jdep: pageJDep, jboss: pageJBoss, lbon: pageLBon, lbmy: pageLBmy };
+const PAGES = { home: () => VIEW === '老闆' ? homeBoss() : homeMe(), sch: pageSch, shop: pageShop, my: pageMy, todo: pageTodo, add: pageAdd, exp: pageExp, pub: pagePub, copy: pageCopy, slip: () => pageSlip(), slipmy: () => pageSlipMy(), more: pageMore, rep: pageRep, kaolead: pageKaoLead, kao: pageKao, kaomy: pageKaoMy, ann: pageAnn, job: pageJob, jcln: pageJCln, jrev: pageJRev, jwas: pageJWas, jdep: pageJDep, jboss: pageJBoss, lbon: pageLBon, lbmy: pageLBmy, lv: pageLv, lvb: pageLvb, owe: pageOwe, exam: pageExam, exams: pageExams };
 // 沿用原本程式的頁：[標題, 說明, 模組, 分頁]
 const MODS = { emp: ['員工資料', '點名字看詳細', '員工資料', ['員工主檔']], res: ['離職待完成', '兩個都勾完就會消失', '員工資料', ['離職待完成']], loan: ['借支', '', '借支', ['借支總表', '扣款清單', '新增借支']], loannew: ['借支單', '', '借支', ['新增借支']], myloan: ['我的借支', '', '我的借支', ['我的借支']] };
-const ALLOW = { 老闆: ['home', 'rep', 'add', 'kao', 'kaolead', 'emp', 'more', 'sch', 'todo', 'exp', 'pub', 'slip', 'copy', 'res', 'loan', 'loannew', 'ann', 'jboss', 'lbon'], 幹部: ['home', 'job', 'jcln', 'jrev', 'jwas', 'jdep', 'lbmy', 'shop', 'my', 'kao', 'kaomy', 'ann', 'res', 'emp', 'myloan', 'slipmy', 'more'], 員工: ['home', 'job', 'jcln', 'jrev', 'jwas', 'my', 'ann', 'myloan', 'slipmy', 'more'] };
-let MOD = '', SUB = '';
+const ALLOW = { 老闆: ['home', 'rep', 'add', 'kao', 'kaolead', 'emp', 'more', 'sch', 'todo', 'exp', 'pub', 'slip', 'copy', 'res', 'loan', 'loannew', 'ann', 'jboss', 'lbon', 'lvb', 'owe', 'exams'], 幹部: ['home', 'lv', 'exam', 'exams', 'job', 'jcln', 'jrev', 'jwas', 'jdep', 'lbmy', 'shop', 'my', 'kao', 'kaomy', 'ann', 'res', 'emp', 'myloan', 'slipmy', 'more'], 員工: ['home', 'lv', 'exam', 'job', 'jcln', 'jrev', 'jwas', 'my', 'ann', 'myloan', 'slipmy', 'more'] };
+let MOD = '', SUB = '', NEXT = '';
 
 function draw(stay) {
   if (SIGN) return;
@@ -454,6 +464,11 @@ function open1() {
   if (PAGE === 'ann') { A = { r: null, id: '', one: null }; AF = null; loadAnn(); }
   if (/^job$|^j(cln|rev|was|dep)$/.test(PAGE)) openJob();
   if (PAGE === 'jboss') { BD = freshBD(); loadBD(); }
+  if (PAGE === 'lv') { LV = freshLV(); loadLV(); }
+  if (PAGE === 'lvb') { LB = freshLB(); if (NEXT) { LB.t = NEXT; NEXT = ''; } loadLB(); }
+  if (PAGE === 'owe') { OW = freshOW(); loadOW(); }
+  if (PAGE === 'exam') { XM = null; loadXM(); }
+  if (PAGE === 'exams') { XB = freshXB(); loadXB(); }
   if (PAGE === 'lbon') { BN = freshBN(); loadBN(); }
   if (PAGE === 'lbmy') { BM = null; if (!isOwner()) loadBM(); }
   draw(); scrollTo(0, 0);
@@ -465,14 +480,14 @@ function needMonth() {
   if (miss.length) Promise.all(miss.map(s => s === 'me' ? loadMine(ym) : loadShift(s, ym))).then(() => { if (SS.ym === ym) draw(1); });
 }
 // 重畫之前先把打到一半的字留下來
-function keep() { document.querySelectorAll('#ap [data-in]').forEach(e => { const k = e.dataset.in; if (k === 'pa') PB.a = e.value; else if (k === 'pb') PB.b = e.value; else if (k.slice(0, 2) === 'k_') kaoKeep(k.slice(2), e.value); else if (k.slice(0, 2) === 'l_') leadKeep(k.slice(2), e.value); else if (k.slice(0, 2) === 'r_') repKeep(k.slice(2), e.value); else if (k.slice(0, 2) === 'a_') annKeep(k.slice(2), e.value); else if (k.slice(0, 2) === 's_') SL.f[k.slice(2)] = e.value; else if (k.slice(0, 2) === 'j_') jobKeep(k.slice(2), e.value); else if (k.slice(0, 2) === 'b_') bonusKeep(k.slice(2), e.value); else if (EX) EX[k] = e.value; }); }
+function keep() { document.querySelectorAll('#ap [data-in]').forEach(e => { const k = e.dataset.in; if (k === 'pa') PB.a = e.value; else if (k === 'pb') PB.b = e.value; else if (k.slice(0, 2) === 'k_') kaoKeep(k.slice(2), e.value); else if (k.slice(0, 2) === 'l_') leadKeep(k.slice(2), e.value); else if (k.slice(0, 2) === 'r_') repKeep(k.slice(2), e.value); else if (k.slice(0, 2) === 'a_') annKeep(k.slice(2), e.value); else if (k.slice(0, 2) === 's_') SL.f[k.slice(2)] = e.value; else if (k.slice(0, 2) === 'j_') jobKeep(k.slice(2), e.value); else if (k.slice(0, 2) === 'b_') bonusKeep(k.slice(2), e.value); else if (k.slice(0, 2) === 'e_') examKeep(k.slice(2), e.value); else if (k.slice(0, 2) === 'x_') examsKeep(k.slice(2), e.value); else if (k.slice(0, 2) === 'v_') leaveKeep(k.slice(2), e.value); else if (k.slice(0, 2) === 'o_') oweKeep(k.slice(2), e.value); else if (EX) EX[k] = e.value; }); }
 
 $('home').addEventListener('input', e => { if (e.target.dataset.in) keep(); });
-$('home').addEventListener('change', e => { if (e.target.id === 'aFile') return annFile(e.target); if (/^k_l\d/.test(e.target.dataset.in || '')) { keep(); return kaoChange(e.target.dataset.in.slice(2)); } if (/^l_(word|next)$/.test(e.target.dataset.in || '')) { keep(); return leadChange(e.target.dataset.in.slice(2)); } if (e.target.dataset.in === 's_who' || e.target.dataset.in === 's_see') { keep(); draw(1); } });
+$('home').addEventListener('change', e => { if (e.target.id === 'aFile') return annFile(e.target); if (/^k_l\d/.test(e.target.dataset.in || '')) { keep(); return kaoChange(e.target.dataset.in.slice(2)); } if (/^l_(word|next)$/.test(e.target.dataset.in || '')) { keep(); return leadChange(e.target.dataset.in.slice(2)); } if (/^(x_who|v_g_i)$/.test(e.target.dataset.in || '') || e.target.dataset.in === 's_who' || e.target.dataset.in === 's_see') { keep(); draw(1); } });
 $('home').addEventListener('click', e => {
   const s = e.target.closest('#subTabs span'); if (s) { SUB = s.dataset.sub; LOAN_PERSON = null; openMod(); return; }
   const b = e.target.closest('button'); if (!b) return; const q = b.dataset;
-  if (q.go) return go(q.go);
+  if (q.go) { NEXT = q.go === 'lvb' && PAGE === 'add' ? '多劃假' : ''; return go(q.go); }
   if (q.sl) { keep(); return slipClick(q.sl, b); }
   if (q.k) { keep(); return kaoClick(q.k, b); }
   if (q.an) { keep(); return annClick(q.an, b); }
@@ -480,6 +495,8 @@ $('home').addEventListener('click', e => {
   if (q.r) { keep(); return repClick(q.r); }
   if (q.j) { keep(); return jobClick(q.j, b); }
   if (q.b) { keep(); return bonusClick(q.b); }
+  if (q.v) { keep(); return leaveClick(q.v, b); }
+  if (q.e) { keep(); return examClick(q.e, b); }
   if (q.eye) { HIDE = !HIDE; localStorage.setItem('v2_hide', HIDE ? '1' : '0'); draw(1); toast(HIDE ? '金額藏起來了，再按一次就會出現' : '金額顯示了'); return; }
   if (q.view) { VIEW = q.view; D = {}; if (location.hash.slice(1) === 'home') open1(); else go('home'); return; }
   if (q.out) return logout();
@@ -507,7 +524,7 @@ $('home').addEventListener('click', e => {
 // ---------- 進首頁 ----------
 function enterHome() {
   VIEW = ME.role === '老闆' ? '老闆' : ME.role === '幹部' ? '幹部' : '員工';
-  D = {}; MOD = SUB = ''; EX = EXL = EXC = PB = null; EXM = ''; SIGN = SM = K = KL = KM = LD = LM = RP = A = AF = JB = BD = BN = BM = null; SL = freshSlip(); Object.keys(SH).forEach(k => delete SH[k]);
+  D = {}; MOD = SUB = ''; EX = EXL = EXC = PB = null; EXM = ''; SIGN = SM = K = KL = KM = LD = LM = RP = A = AF = JB = BD = BN = BM = LV = LB = OW = XM = XQ = XB = null; SL = freshSlip(); Object.keys(SH).forEach(k => delete SH[k]);
   renderSwitch(); show('home'); open1();
 }
 (function boot() {
