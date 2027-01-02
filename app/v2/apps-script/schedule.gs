@@ -1,12 +1,11 @@
 /**
- * 我喜歡上班：班表發布＋檔案抄本＋員工紀錄（Apps Script 網頁應用程式）
- * 貼上這一整份取代「班表發布」專案裡的程式，執行一次 setup（按授權），再用「管理部署 → 編輯 → 新版本」部署，網址不會變。
- * 綁定方式：獨立專案即可，部署為「網頁應用程式」，執行身分選「我」，存取權選「任何人」。
- * App 會把老闆的登入 token 一起送過來，資料庫會檢查權限，程式裡不放任何金鑰。
- * 檔案抄本：每 10 分鐘看一次資料庫，有變的分頁才重寫。專用金鑰由這裡自己產生，只放在這個專案的指令碼屬性，只能讀抄本要的資料。
- * 員工紀錄：同一個時間去讀「員工表現追蹤」兩店的工作表現紀錄（每日回報、週報寫員工的部分），送進資料庫給打考核時看。只讀，不改那個檔案。
+ * 我喜歡上班：班表＋檔案抄本＋員工紀錄（Apps Script，獨立專案「班表發布」）
+ * 不用部署成網頁，網址維持只有自己能用。全部靠定時觸發去讀、去送，App 只跟資料庫講話。
+ * 裝法：貼上整份，執行一次 setup（按授權），再把執行記錄裡的兩串雜湊登記進資料庫（export_link、record_link）。金鑰本身只在這個專案的指令碼屬性。
+ * 班表：老闆在 App 按發布後 1 分鐘內讀最新的發出去；發布過的日子改了，30 分鐘沒再動就由資料庫自動更新（sql/shift_auto.sql）。
+ * 檔案抄本：每 10 分鐘看一次資料庫，有變的分頁才重寫。這把金鑰只能讀抄本要的資料。
+ * 員工紀錄：有人寫新的才去讀「員工表現追蹤」兩店的工作表現紀錄（每日回報、週報寫員工的部分），送進資料庫給打考核時看。只讀，不改那個檔案。
  * 權限（appsscript.json 的 oauthScopes）：試算表、連外部網址、定時觸發、雲端硬碟只能讀。
- * 2027-01-02 版：沒寫名字、只寫一個字的支援班也會發布。改完要在 Apps Script 重新部署才會生效。
  */
 
 var SCHEDULE_SHEETS = {
@@ -165,47 +164,38 @@ function buildPublishDays_(tabs, startKey, endKey) {
   return days;
 }
 
-function doPost(e) {
-  var out = function (obj) {
-    return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
-  };
-  try {
-    var body = JSON.parse(e.postData.contents);
-    if (body.action === 'copy') return out(copyNow_(body.token));
-    var store = body.store, start = body.start, end = body.end;
-    if (!SCHEDULE_SHEETS[store]) return out({ ok: false, error: 'store_invalid' });
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(start) || !/^\d{4}-\d{2}-\d{2}$/.test(end)) return out({ ok: false, error: 'date_invalid' });
+/** 讀一間店現在的班表：這個月 1 號的前兩週（這一期可能跨月）到後面 70 天 */
+function readDays_(store) {
+  var now = new Date(Date.now() + 8 * 3600000), t0 = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1) - 14 * 86400000, start = ymdKey_(t0), end = ymdKey_(now.getTime() + 70 * 86400000);
+  var from = ymdKey_(t0).slice(2, 7).replace('-', ''), to = end.slice(2, 7).replace('-', ''), tabs = {};
+  SpreadsheetApp.openById(SCHEDULE_SHEETS[store]).getSheets().forEach(function (sh) {
+    var n = sh.getName(), m = /^(\d{4})(-\d)?$/.exec(n);
+    if (!m || m[1] < from || m[1] > to || !sh.getLastRow()) return;
+    tabs[n] = sh.getRange(1, 1, Math.min(sh.getLastRow(), 200), Math.min(sh.getLastColumn(), 40)).getDisplayValues();
+  });
+  return buildPublishDays_(tabs, start, end);
+}
 
-    var ss = SpreadsheetApp.openById(SCHEDULE_SHEETS[store]);
-    var tabs = {};
-    ss.getSheets().forEach(function (sh) {
-      var n = sh.getName();
-      if (!/^\d{4}(-\d)?$/.test(n)) return;
-      var rows = Math.min(sh.getLastRow(), 200), cols = Math.min(sh.getLastColumn(), 40);
-      tabs[n] = sh.getRange(1, 1, rows, cols).getDisplayValues();
-    });
-
-    var days = buildPublishDays_(tabs, start, end);
-    if (!days.length) return out({ ok: false, error: 'no_days' });
-
-    var res = UrlFetchApp.fetch(SB_URL + '/rest/v1/rpc/publish_shifts', {
-      method: 'post',
-      contentType: 'application/json',
-      headers: { apikey: SB_KEY },
-      payload: JSON.stringify({ p_token: body.token, p_store: store, p_start: start, p_end: end, p_days: days }),
-      muteHttpExceptions: true
-    });
-    var code = res.getResponseCode();
-    var text = res.getContentText();
-    if (code !== 200) {
-      var msg = 'publish_failed';
-      try { msg = JSON.parse(text).message || msg; } catch (err) {}
-      return out({ ok: false, error: msg });
+/** 每分鐘：老闆按了發布就馬上讀；沒有的話每 5 分鐘看班表檔案有沒有動過，有動才讀 */
+function shiftTick(force) {
+  var P = PropertiesService.getScriptProperties(), key = P.getProperty('REC_KEY'), m = new Date(), h = (m.getUTCHours() + 8) % 24, full = force === true || m.getUTCMinutes() % 5 === 0;
+  if (!key || (h >= 3 && h < 8 && !full)) return false;
+  var want;
+  try { want = rpc_('shift_want', { p_key: key }) || []; } catch (err) { return false; }   // 網路不穩就等下一分鐘，不要讓 Google 一直寄失敗信
+  Object.keys(SCHEDULE_SHEETS).forEach(function (store) {
+    var w = want.indexOf(store) >= 0;
+    if (!w && !full) return;
+    try {
+      var at = String(DriveApp.getFileById(SCHEDULE_SHEETS[store]).getLastUpdated().getTime()), k = 'SH_' + store, old = (P.getProperty(k) || '0|0').split('|');
+      // 檔案的修改時間偶爾會慢幾分鐘，所以每半小時不管有沒有動都整份讀一次
+      var read = w || force === true || old[0] !== at || Date.now() - Number(old[1]) > 30 * 60000;
+      rpc_('shift_put', { p_key: key, p_store: store, p_days: read ? readDays_(store) : null, p_error: null });
+      if (read) P.setProperty(k, at + '|' + Date.now());
+    } catch (err) {
+      try { rpc_('shift_put', { p_key: key, p_store: store, p_days: null, p_error: String(err.message || err) }); } catch (e2) {}
     }
-    return out({ ok: true, days: days.length, result: JSON.parse(text) });
-  } catch (err) {
-    return out({ ok: false, error: String(err) });
-  }
+  });
+  return true;
 }
 
 /** 測試用：在 Apps Script 編輯器執行，會把解析結果寫入記錄檔（不發布）。 */
@@ -224,19 +214,30 @@ function testParse() {
 // ---------- 檔案抄本 ----------
 var COPY_NAME = '我喜歡上班_資料抄本（只能看）';
 
-/** 第一次在編輯器執行：按授權、建檔案、設定每 10 分鐘看一次。可以重複執行。 */
+/** 第一次用：執行這個，授權，再把記錄裡的雜湊登記進資料庫。可以重跑，金鑰不會換 */
 function setup() {
+  var P = PropertiesService.getScriptProperties();
   copyFile_();
-  copyTrigger_();
-  SpreadsheetApp.openById(SCHEDULE_SHEETS['熱河']).getName();
+  Object.keys(SCHEDULE_SHEETS).forEach(function (s) { Logger.log(s + ' 讀到 ' + readDays_(s).length + ' 天'); });
   recFile_();
-  DriveApp.getStorageUsed();   // 讓授權一次問完：舊公告的 PDF 要用（只能讀）
-  Logger.log('設定好了，可以部署新版本');
+  ['COPY_KEY', 'REC_KEY'].forEach(function (k) {
+    if (!P.getProperty(k)) P.setProperty(k, Utilities.getUuid() + Utilities.getUuid());
+    Logger.log(k + ' 雜湊 ' + sha_(P.getProperty(k)));
+  });
+  trigger_('copyTick', 10);
+  trigger_('shiftTick', 1);
+  Logger.log('設定好了');
 }
 
-function copyTrigger_() {
-  var has = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === 'copyTick'; });
-  if (!has) ScriptApp.newTrigger('copyTick').timeBased().everyMinutes(10).create();
+/** 雜湊登記好之後執行一次：馬上全部跑一遍 */
+function firstRun() {
+  Logger.log('班表 ' + shiftTick(true) + '、抄本 ' + copyTick());
+  annFiles_();
+}
+
+function trigger_(fn, minutes) {
+  var has = ScriptApp.getProjectTriggers().some(function (t) { return t.getHandlerFunction() === fn; });
+  if (!has) ScriptApp.newTrigger(fn).timeBased().everyMinutes(minutes).create();
 }
 
 function rpc_(fn, arg) {
@@ -251,30 +252,12 @@ function sha_(s) {
   return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, s, Utilities.Charset.UTF_8).map(function (b) { return ('0' + (b & 255).toString(16)).slice(-2); }).join('');
 }
 
-/** App 按「抄一份」：先由資料庫確認是老闆，還沒連過就產生金鑰並登記，再馬上抄一次 */
-function copyNow_(token) {
-  var P = PropertiesService.getScriptProperties(), st = rpc_('export_status', { p_token: token });
-  if (!P.getProperty('COPY_KEY') || !st.linked) {
-    var key = Utilities.getUuid() + Utilities.getUuid();
-    rpc_('export_key_set', { p_token: token, p_hash: sha_(key) });
-    P.setProperty('COPY_KEY', key);
-  }
-  if (!P.getProperty('REC_KEY')) {
-    var k2 = Utilities.getUuid() + Utilities.getUuid();
-    rpc_('record_key_set', { p_token: token, p_hash: sha_(k2) });
-    P.setProperty('REC_KEY', k2);
-  }
-  copyTrigger_();
-  var ok = copyTick();
-  try { annFiles_(token); } catch (err) { Logger.log('公告檔案：' + err); }
-  return { ok: ok };
-}
-
 /** 舊公告：資料庫列出還缺檔案的，把原本的 PDF 送進去。送過的不會再送。檔案代號在資料庫，不寫在這裡 */
-function annFiles_(token) {
-  (rpc_('ann_old_todo', { p_token: token }) || []).forEach(function (x) {
+function annFiles_() {
+  var key = PropertiesService.getScriptProperties().getProperty('REC_KEY');
+  (rpc_('copy_ann_todo', { p_key: key }) || []).forEach(function (x) {
     var b = DriveApp.getFileById(x.file).getBlob();
-    rpc_('ann_old_file', { p_token: token, p_id: x.id, p_mime: b.getContentType(), p_data: Utilities.base64Encode(b.getBytes()) });
+    rpc_('copy_ann_file', { p_key: key, p_id: x.id, p_mime: b.getContentType(), p_data: Utilities.base64Encode(b.getBytes()) });
   });
 }
 
@@ -357,8 +340,10 @@ function recTick() {
   var P = PropertiesService.getScriptProperties(), key = P.getProperty('REC_KEY');
   if (!key) return false;
   try {
+    // 檔案沒動過就不讀，最多一小時還是會讀一次
+    var id = P.getProperty('REC_FILE'), at = id ? String(DriveApp.getFileById(id).getLastUpdated().getTime()) : '', old = (P.getProperty('REC_AT') || '0|0').split('|');
+    if (!id || (old[0] === at && Date.now() - Number(old[1]) < 3600000)) return false;
     var ss = recFile_();
-    if (!ss) return false;
     var from = recFrom_(Date.now()), rows = [];
     REC_TABS.forEach(function (n) {
       var sh = ss.getSheetByName(n);
@@ -366,6 +351,7 @@ function recTick() {
       rows = rows.concat(recRows_(sh.getRange(1, 1, sh.getLastRow(), 8).getDisplayValues(), from));
     });
     rpc_('record_sync', { p_key: key, p_from: from, p_rows: rows, p_error: null });
+    P.setProperty('REC_AT', at + '|' + Date.now());
     return true;
   } catch (err) {
     try { rpc_('record_sync', { p_key: key, p_from: REC_MIN, p_rows: [], p_error: String(err.message || err) }); } catch (e2) {}

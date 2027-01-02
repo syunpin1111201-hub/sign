@@ -79,7 +79,7 @@ function loadHome() {
       const v = r.v; L.mine = { v: v.mine }; L.slip = v.slip;
       SH.me = { ...SH.me, [ym]: { v: v.me.filter(x => x.date < nx) }, [nx]: { v: v.me.filter(x => x.date >= nx) } };
       Object.keys(v.stores || {}).forEach(k => { SH[k] = { ...SH[k], [ym]: { v: v.stores[k].shift } }; });
-      L.job = v.job; L.lb = v.lb; L.rev = v.rev; L.ann = v.ann; L.kao = v.kao; L.talk = v.talk; L.anno = v.anno; L.wsign = v.wsign;
+      L.job = v.job; L.lb = v.lb; L.rev = v.rev; L.ann = v.ann; L.kao = v.kao; L.talk = v.talk; L.anno = v.anno; L.chg = v.chg; L.wsign = v.wsign;
       L.res = v.stores ? Object.fromEntries(Object.keys(v.stores).map(k => [k, v.stores[k].res])) : null;
       L.loans = v.loans; L.slips = v.slips; L.todo = v.todo ? { v: v.todo } : {};
       L.skill = v.skill && v.skill.some(x => x.s) ? { v: v.skill } : { soon: 1 };
@@ -205,6 +205,7 @@ function homeBoss() {
     if (wait.length) rows.push(row('coin', 'tea', '借支簽好了', per(0, k => cnt(k) ? `${k} ${cnt(k)} 筆` : '') + '，等你確認匯款', wait.length + ' 筆', 'loan', 1));
   }
   if (D.talk) rows.push(row('star', 'blue', '考核還沒談', '幹部打好了，談完在你手機簽', D.talk + ' 位', 'kao', 1));
+  if (D.chg) rows.push(row('week', 'sky', '班表有改', '名單複製好，貼到門市大群', D.chg + ' 次', 'pub', 1));
   if (D.slips) rows.push(row('slip', 'yam', '簽收單還沒簽', '要當面簽的，點進去選人', D.slips + ' 張', 'slip', 1));
   if (R) { const n = STORES.map(k => (R[k] || []).length); if (n[0] + n[1]) rows.push(row('door', 'pink', '離職還沒辦完', per(0, (k, i) => n[i] ? `${k} ${n[i]} 位` : '') + '，離職單或制服還沒好', n[0] + n[1] + ' 位', 'res')); }
   if (T.v) T.v.filter(t => !t.done && todoDays(t) <= 1).forEach(t => rows.push(row('note', 'red', esc(t.title), esc(t.note || '每月待辦'), todoWhen(t), 'todo', todoDays(t) <= 0)));
@@ -250,7 +251,7 @@ function pageSch() {
   const t = d === today() ? '今天要過去' : '這天要過去';
   return head('兩店班表', '兩間一起看，點日期就換') + `<div class="body"><div class="box">${calHead(ym, n ? `${esc(n)}的 ${+ym.slice(5)} 月` : '')}${n ? `<div class="skb">${p ? `<p class="fine" style="margin:0 0 6px">職能${p.rated_on ? `，${p.rated_on.replace(/-/g, '/')} 評的` : '還沒評'}，只有你看得到。點一下就改。</p>${SKN.map((x, i) => `<div class="skr"><b>${x}</b><div class="seg">${SKV.map((v, j) => `<button data-sk="${i},${j}" aria-pressed="${!!p.s && p.s[i] === j}">${v}</button>`).join('')}</div></div>`).join('')}` : `<p class="fine" style="margin:0">${D.skill && D.skill.v ? '員工名單裡找不到這個名字，沒辦法評職能。' : '職能還沒接。'}</p>`}</div><button class="more" data-sp="">看全部人</button>` : ''}${calendar(ym, cell, n ? '' : d)}<p class="fine">${n ? '數字是幾點上班。' : '日期下面紅色的「熱」「鳳」，是那天要過去的店。白底是還沒發到新版的。'}</p></div>
  <div class="sec"><h2>${md(d)}（${WD[dow(d)]}）${d === today() ? '今天' : ''}</h2><span>點名字看他整個月</span></div>${goBox(d, t)}${STORES.map(s => shiftMsg(s, ym) ? '' : line1(s, d)).join('')}
- <div class="box"><h3>怎麼算要過去</h3><p class="fine" style="margin-top:6px"><b>人少：</b>中午 11:00–13:30，熱河平日不到 5 人、假日不到 4 人，鳳山中山平日不到 4 人、假日不到 5 人；16:30–18:00 不到 3 人；18:00 以後平日不到 4 人、星期五六日不到 5 人。</p><p class="fine"><b>職能：</b>能自己煮茶或調飲的不到 2 位，或有新人但沒有人能帶。</p><p class="fine">連續 1 小時以上才會提醒。人數照班表算，外送出去的沒有扣掉。</p><p class="fine"><b>還沒修好：</b>班表上只寫一個字的晚上支援班，現在還沒算進去，晚上人數會少算。</p></div><button class="cta" data-go="pub">發班表</button></div>`;
+ <div class="box"><h3>怎麼算要過去</h3><p class="fine" style="margin-top:6px"><b>人少：</b>中午 11:00–13:30，熱河平日不到 5 人、假日不到 4 人，鳳山中山平日不到 4 人、假日不到 5 人；16:30–18:00 不到 3 人；18:00 以後平日不到 4 人、星期五六日不到 5 人。</p><p class="fine"><b>職能：</b>能自己煮茶或調飲的不到 2 位，或有新人但沒有人能帶。</p><p class="fine">連續 1 小時以上才會提醒。人數照班表算，外送出去的沒有扣掉。</p></div><button class="cta" data-go="pub">發班表</button></div>`;
 }
 function pageShop() {
   const s = myStore(), { ym, d } = SS, msg = shiftMsg(s, ym);
@@ -291,22 +292,6 @@ function sendExp() {
   rpc('expense_add', { p_token: ME.token, p_key: v.key, p_date: v.dt, p_store: v.st, p_split: v.st === '共用' ? v.sp : null, p_item: v.it, p_amount: am, p_pay: v.pay, p_payer: v.by || null, p_note: v.no || null })
     .then(() => { busy = false; EX = { ...freshExp(), st: v.st, pay: v.pay }; toast(`記好了：${v.it.trim()} ${f(am)} 元`); draw(1); loadExp(); },
       e => { busy = false; draw(1); const x = $('exErr'); if (x) x.textContent = sayErr(e); });
-}
-// 發班表：兩週一期，從 2027/1/3 開始算
-const period = d => { const n = Math.floor((Date.parse(d + 'T00:00:00Z') - Date.parse('2027-01-03T00:00:00Z')) / 864e5 / 14), a = addDaysYmd('2027-01-03', n * 14); return [a, addDaysYmd(a, 13)]; };
-let PB = null;
-function pagePub() {
-  const now = period(today()), nx = period(addDaysYmd(now[1], 1)), v = PB || (PB = { st: '兩店', pe: 0, a: now[0], b: now[1], log: [] }), T = [`這一期 ${md(now[0])}–${md(now[1])}`, `下一期 ${md(nx[0])}–${md(nx[1])}`, '自己選日期'];
-  return head('發班表', '', 'add') + `<div class="body"><div class="box"><div class="fl">門市${chips('pst', ['兩店', ...STORES], v.st)}</div><div class="fl">哪一期${chips('pe', T, T[v.pe])}</div>${v.pe === 2 ? inp('pa', '從哪天', v.a, 'type="date"') + inp('pb', '到哪天', v.b, 'type="date"') : ''}<div class="err" id="pbErr"></div><button class="cta" data-pub="1"${busy ? ' disabled' : ''}>${busy ? '發布中，大約半分鐘…' : '發布'}</button><p class="fine">從 Google 班表抓最新的放進新版。改班後再發一次，就會換成新的。</p><p class="fine">員工現在看的還是舊版，所以舊版也要照原本的方式發。</p></div>${v.log.length ? `<div class="sec"><h2>剛剛發的</h2></div><div class="list">${v.log.map(x => `<div class="row" style="grid-template-columns:minmax(0,1fr)"><span><b>${esc(x[0])}</b><small>${esc(x[1])}</small></span></div>`).join('')}</div>` : ''}</div>`;
-}
-function sendPub() {
-  const v = PB, now = period(today()), [a, b] = v.pe === 0 ? now : v.pe === 1 ? period(addDaysYmd(now[1], 1)) : [v.a, v.b];
-  if (!a || !b || b < a || Date.parse(b) - Date.parse(a) > 62 * 864e5) { $('pbErr').textContent = '日期不對，請再看一次（一次最多兩個月）'; return; }
-  busy = true; draw(1);
-  Promise.all((v.st === '兩店' ? STORES : [v.st]).map(s => publishStore(s, a, b).then(r => [s, r], () => [s, null]))).then(R => {
-    busy = false; R.forEach(([s, r]) => v.log.unshift([`${s} ${md(a)}–${md(b)}`, r && r.ok ? `發好了，${r.days} 天、${r.n} 筆` : r ? '還沒看到新的班表，過一下再按一次；還是沒有就跟我說' : '沒有發出去，登入可能過期或網路不穩']));
-    STORES.forEach(s => { SH[s] = {}; }); draw(1); toast(R.every(x => x[1] && x[1].ok) ? '班表發好了' : '有一間店沒有發成功'); loadHome();
-  });
 }
 // ---------- 簽收單 ----------
 // 老闆：開單、當面簽、改簽名的地方、看紀錄。員工：只看得到推到自己 App 的。借支在「我的借支」簽，不在這裡
@@ -411,16 +396,8 @@ let CP = null;
 const loadCopy = () => call('export_status').then(r => { CP = r; if (PAGE === 'copy') draw(1); });
 function pageCopy() {
   const v = CP && CP.v, at = v && v.last_at;
-  return head('檔案抄本', '新版的資料，自動抄一份到 Google 檔案') + `<div class="body"><div class="box">${!CP ? '<p class="fine" style="margin:0">載入中…</p>' : !v ? `<p class="fine" style="margin:0">${fail(CP)}，等一下再打開看看。</p>` : `<h3>${at ? '上次更新 ' + when(at) : v.linked ? '連上了，還沒抄過' : '還沒連上'}</h3>${v.error ? '<p class="fine">最近一次沒有抄成功，會自己再試。</p>' : ''}${v.url ? `<a class="cta" href="${esc(v.url)}" target="_blank" rel="noopener">打開檔案</a>` : ''}<button class="cta${v.url ? ' g' : ''}" data-copy="1"${busy ? ' disabled' : ''} style="margin-top:10px">${busy ? '抄寫中，大約半分鐘…' : v.linked ? '現在更新' : '連上並抄第一份'}</button>`}<div class="err" id="cpErr"></div></div>
+  return head('檔案抄本', '新版的資料，自動抄一份到 Google 檔案') + `<div class="body"><div class="box">${!CP ? '<p class="fine" style="margin:0">載入中…</p>' : !v ? `<p class="fine" style="margin:0">${fail(CP)}，等一下再打開看看。</p>` : `<h3>${at ? '上次更新 ' + when(at) : v.linked ? '連上了，還沒抄過' : '還沒連上'}</h3>${v.error ? '<p class="fine">最近一次沒有抄成功，會自己再試。</p>' : ''}${v.url ? `<a class="cta" href="${esc(v.url)}" target="_blank" rel="noopener">打開檔案</a>` : ''}`}</div>
  <div class="box"><p class="fine" style="margin-top:0">有：員工資料、調薪、借支、扣款、支出、簽收單、職能、考核、幹部考核、公告簽名、來客數、營收報表、入庫、清潔表、報廢、幹部獎金。</p><p class="fine">每 10 分鐘看一次，有變才更新。要改資料在 App 改，檔案裡改的不會回來。</p><p class="fine">檔案裡有薪資和借支，不要分享給別人。</p></div></div>`;
-}
-function sendCopy() {
-  const before = CP && CP.v && CP.v.last_at, wait = ms => new Promise(r => setTimeout(r, ms));
-  busy = true; draw(1);
-  fetch(SCHEDULE_URL, { method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ action: 'copy', token: ME.token }) }).catch(() => {}).then(async () => {
-    for (let i = 0; i < 12; i++) { const r = await call('export_status'); if (r.v) CP = r; if (r.v && r.v.last_at && r.v.last_at !== before) { busy = false; if (PAGE === 'copy') draw(1); toast('抄好了'); return; } await wait(3000); }
-    busy = false; if (PAGE === 'copy') draw(1); const z = $('cpErr'); if (z) z.textContent = '還沒有抄到，過一下再按一次；還是沒有就跟我說';
-  });
 }
 const pageSoon = (t, L) => () => head(t, '') + `<div class="body">${old(L)}</div>`;
 const pageMore = () => {
@@ -467,6 +444,7 @@ function open1() {
   if (PAGE === 'sch' || PAGE === 'shop' || PAGE === 'my') { SS.d = today(); SS.ym = SS.d.slice(0, 7); SS.n = ''; }
   if (PAGE === 'exp') { EXL = null; loadExp(); }
   if (PAGE === 'copy') { CP = null; loadCopy(); }
+  if (PAGE === 'pub') { PB = PB || freshPB(); loadPB(); }
   if (PAGE === 'slip') { SL.list = null; loadSlip(); }
   if (PAGE === 'slipmy') { SM = null; loadSlipMy(); }
   if (PAGE === 'kao') { if (VIEW === '幹部') { KL = { p: kNow(), n: '', r: null }; loadLead(); } else { K = freshK(); loadKao(); } }
@@ -521,7 +499,7 @@ $('home').addEventListener('click', e => {
   if (q.pick) { keep(); const [k, o] = q.pick.split('|'); if (k === 'pst') PB.st = o; else if (k === 'pe') PB.pe = ['這', '下', '自'].indexOf(o[0]); else EX[k] = o; draw(1); return; }
   if (q.exp) { keep(); return sendExp(); }
   if (q.pub) { keep(); return sendPub(); }
-  if (q.copy) return sendCopy();
+  if (q.pb) { keep(); return pubClick(q.pb); }
   if (q.exm) { keep(); EXM = addMonths(EXM || today().slice(0, 7), +q.exm); EXL = null; draw(1); loadExp(); return; }
   if (q.void) { const x = EXL.v.find(y => String(y.id) === q.void); if (confirm(`刪除「${x.item} ${f(x.amount)} 元」？`)) call('expense_void', { p_id: x.id }).then(r => { toast(r.v ? '刪掉了' : '沒有刪成功，再按一次'); loadExp(); }); }
 });

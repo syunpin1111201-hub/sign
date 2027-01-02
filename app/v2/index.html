@@ -6,7 +6,7 @@
 <title>我喜歡上班</title>
 <link rel="preconnect" href="https://ylspqmehskskhhrauwoo.supabase.co" crossorigin>
 <link rel="stylesheet" media="print" onload="this.media='all'" href="https://fonts.googleapis.com/css2?family=Chiron+GoRound+TC:wght@400;700;900&display=swap">
-<link rel="stylesheet" href="home.css?v=10">
+<link rel="stylesheet" href="home.css?v=11">
 <style>
   * { box-sizing: border-box; }
   .scr { display: none; min-height: 100vh; padding: 24px 16px 40px; }
@@ -614,35 +614,9 @@ function renderLoanNew() {
   };
 }
 
-// ---------- 發布班表 ----------
-// 部署 Apps Script 後，把網址貼在這裡（見 app/v2/apps-script/schedule.gs）
-const SCHEDULE_URL = 'https://script.google.com/macros/s/AKfycbzQqOT7VLrnj3reTOY00UNh_NAXGIRzRm-xZjNwXIRsuNXnfhFKTLcRTiFFyy5qXXpWgA/exec';
 function addDaysYmd(ymd, n) {
   return new Date(Date.parse(ymd + 'T00:00:00Z') + n * 86400000).toISOString().slice(0, 10);
 }
-function maxPublishId(rows) {
-  return rows.reduce((m, r) => Math.max(m, r.publish_id || 0), 0);
-}
-// 發布一間店：送給 Apps Script 去讀 Google 班表；它的回應跨網域讀不到，所以回頭看資料庫有沒有新的一版
-function publishStore(store, st, en) {
-  const read = () => rpc('list_shifts', { p_token: ME.token, p_store: store, p_from: st, p_to: en });
-  const wait = ms => new Promise(r => setTimeout(r, ms));
-  return read().then(rows => {
-    const before = maxPublishId(rows);
-    return fetch(SCHEDULE_URL, {
-      method: 'POST', mode: 'no-cors', headers: { 'Content-Type': 'text/plain' },
-      body: JSON.stringify({ token: ME.token, store, start: st, end: en })
-    }).catch(() => {}).then(async () => {
-      for (let i = 0; i < 10; i++) {
-        await wait(3000);
-        const now = await read().catch(() => []);
-        if (maxPublishId(now) > before) return { ok: true, days: new Set(now.map(r => r.date)).size, n: now.length };
-      }
-      return { ok: false };
-    });
-  });
-}
-
 // ---------- 員工主檔 ----------
 function canAdmin() { return ME.role === '老闆' || ME.role === '幹部'; }
 function isOwner() { return ME.role === '老闆'; }
@@ -917,11 +891,12 @@ $('btnNew').onclick = formNew;
 function refreshAfterChange() { closePanel(); loadStaff(); }
 
 </script>
-<script src="kao.js?v=10"></script>
-<script src="lead.js?v=10"></script>
-<script src="rep.js?v=10"></script>
-<script src="job.js?v=10"></script>
-<script src="bonus.js?v=10"></script>
-<script src="home.js?v=10"></script>
+<script src="kao.js?v=11"></script>
+<script src="lead.js?v=11"></script>
+<script src="rep.js?v=11"></script>
+<script src="job.js?v=11"></script>
+<script src="bonus.js?v=11"></script>
+<script src="shift.js?v=11"></script>
+<script src="home.js?v=11"></script>
 </body>
 </html>

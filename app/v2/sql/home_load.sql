@@ -1,5 +1,5 @@
 -- 新版首頁：班表讀取＋首頁一次拿完（2027-01-02）。只新增表和函式，不動既有的表、函式、資料。可重複執行。
--- 要先跑 home_batch1.sql、receipts.sql、reviews.sql、lead_reviews.sql、announcements.sql、daily_job.sql、lead_bonus.sql。還原：home_load_rollback.sql
+-- 要先跑 home_batch1.sql、receipts.sql、reviews.sql、lead_reviews.sql、announcements.sql、daily_job.sql、lead_bonus.sql，建好後再跑 shift_auto.sql。還原：home_load_rollback.sql
 
 -- 班表上用一個字代表的支援的人（對照真名的內容只放在資料庫，不放程式庫）
 create table if not exists public.shift_alias (
@@ -114,6 +114,7 @@ begin
       'loans', (select coalesce(jsonb_agg(jsonb_build_object('store', l.store, 'employee_id', l.employee_id, 'amount', l.amount, 'balance', l.balance, 'kind', l.kind,
           'created_at', l.created_at, 'signed', l.signed_at is not null, 'paid', l.disbursed_at is not null) order by l.created_at), '[]'::jsonb) from loans l where l.status = '進行中'),
       'skill', skill_list(p_token), 'todo', monthly_todo_list(p_token, p_month),
+      'chg', (select count(*) from shift_publishes x where x.copied_at is null and x.published_at > now() - interval '3 days' and exists (select 1 from shift_changes c where c.publish_id = x.id)),
       'slips', (select count(*) from receipts x where x.voided_at is null and x.signed_at is null));
   end if;
   return r::json;

@@ -420,3 +420,5 @@ a.row{text-decoration:none;color:inherit}
 .fine.w{color:var(--red);font-weight:700}.it.bn .rv{grid-column:1/-1}.bst{border-bottom:1.5px solid var(--line);padding:4px 0 10px;margin-bottom:6px}.bst .ln{border:0;padding:4px 0}.bst small{display:block;font-size:14px;color:var(--mute);line-height:1.5}
 .dh{font-weight:700;margin:12px 0 2px}
 button:disabled.tp{opacity:1}
+
+.pbx{margin-bottom:12px}.pbl{margin:8px 0;padding:0 0 0 18px;font-size:15px;line-height:1.6}.pbl li{overflow-wrap:anywhere}
