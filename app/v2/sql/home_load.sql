@@ -76,6 +76,17 @@ begin
   return _my_shift_json(e.id, p_from, p_to);
 end $$;
 
+-- 幹部考核、儲備的員工考核，這一期還有幾位老闆沒打。18 號換下一期；打完就沒有了，不用打勾。新版從 2027 年 1 月期開始
+create or replace function public._lead_left() returns jsonb language plpgsql stable security definer set search_path = public as $$
+declare p text := to_char((now() at time zone 'Asia/Taipei')::date - 17, 'YYYY-MM'); a text[]; b text[];
+begin
+  if p < '2027-01' or not exists (select 1 from lead_review_cfg where from_period <= p) then return null; end if;
+  select coalesce(array_agg(t.id), '{}') into a from _lead_targets(p) t where (_lead_json(p, t.id, false) -> 'sum' ->> 'left')::int > 0;
+  select coalesce(array_agg(t.id), '{}') into b from _rev_targets(p, null) t left join reviews x on x.period = p and x.employee_id = t.id where t.kind = '儲備' and x.submitted_at is null;
+  return jsonb_build_object('p', p, 'lead', cardinality(a), 'res', cardinality(b), 'n', (select count(distinct i) from unnest(a || b) i));
+end $$;
+revoke all on function public._lead_left() from public, anon, authenticated;
+
 -- 首頁要的一次拿完。看得到什麼由登入的人決定，不看手機傳了什麼
 create or replace function public.home_load(p_token text, p_month text)
 returns json language plpgsql security definer set search_path = public as $$
@@ -108,6 +119,7 @@ begin
   if e.system_role = '老闆' then
     r := r || jsonb_build_object(
       'talk', (select count(*) from reviews x where x.submitted_at is not null and x.signed_at is null and not x.from_old),
+      'leadleft', _lead_left(),
       'wsign', (select count(*) from lead_reviews x where x.asked_at is not null and x.signed_at is null),
       'anno', (select count(*) from announcement_people p join announcements x on x.id = p.ann_id join employees w on w.id = p.employee_id
         where p.signed_at is null and x.voided_at is null and x.closed_at is null and w.status <> '離職'),

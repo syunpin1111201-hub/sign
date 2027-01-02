@@ -79,7 +79,7 @@ function loadHome() {
       const v = r.v; L.mine = { v: v.mine }; L.slip = v.slip;
       SH.me = { ...SH.me, [ym]: { v: v.me.filter(x => x.date < nx) }, [nx]: { v: v.me.filter(x => x.date >= nx) } };
       Object.keys(v.stores || {}).forEach(k => { SH[k] = { ...SH[k], [ym]: { v: v.stores[k].shift } }; });
-      L.job = v.job; L.lb = v.lb; L.rev = v.rev; L.ann = v.ann; L.kao = v.kao; L.talk = v.talk; L.anno = v.anno; L.chg = v.chg; L.wsign = v.wsign; ['exam', 'owe', 'lv', 'exams', 'clash', 'trial', 'owetodo'].forEach(k => { L[k] = v[k]; });
+      L.job = v.job; L.lb = v.lb; L.rev = v.rev; L.ann = v.ann; L.kao = v.kao; L.talk = v.talk; L.anno = v.anno; L.chg = v.chg; L.wsign = v.wsign; L.leadleft = v.leadleft; ['exam', 'owe', 'lv', 'exams', 'clash', 'trial', 'owetodo'].forEach(k => { L[k] = v[k]; });
       L.res = v.stores ? Object.fromEntries(Object.keys(v.stores).map(k => [k, v.stores[k].res])) : null;
       L.loans = v.loans; L.slips = v.slips; L.todo = v.todo ? { v: v.todo } : {};
       L.skill = v.skill && v.skill.some(x => x.s) ? { v: v.skill } : { soon: 1 };
@@ -158,6 +158,8 @@ const roster = (d, S) => {
   const c = (L, k) => `<span class="n">${L.filter(x => rng(x) === k).map(x => `<span${!one && weak(x.n) && isNew(x.n) ? ' class="w"' : ''}>${esc(x.n)}${x.sup ? '<small>（支援）</small>' : ''}</span>`).join('')}</span>`;
   return K.length ? `<span class="rg"${one ? ' style="grid-template-columns:100px minmax(0,1fr)"' : ''}>${one ? '' : `<em class="w">${D.skill && D.skill.v ? '紅字是新人' : ''}</em><em>熱河</em><em>鳳山中山</em>`}${K.map(k => `<em>${k}</em>${A.map(L => c(L, k)).join('')}`).join('')}</span>` : '';
 };
+// 同一天兩個班（早班加晚班）兩個時間都寫，晚班是藍色那一條
+const shCell = L => { const W = L.slice().sort((a, b) => a.a - b.a), w = W[0]; return W.length > 1 ? { c: 'two', x: `<em${w.a < 14 ? '' : ' class="p"'}>${hm(w.a)}</em>` + W.slice(1, 3).map(y => `<em${y.a < 14 ? '' : ' class="p"'}>${hm(y.a)}</em>`).join(''), l: `，${W.length} 個班：${W.map(rng).join('、')}` } : { c: w.a < 14 ? 'am' : 'pm1', x: hm(w.a) }; };
 // 月曆：cell(日期) 回傳 {c: 樣式, x: 下面的小字, l: 念給螢幕報讀聽的}
 const SS = { ym: '', d: '', n: '' };
 const calendar = (ym, cell, sel) => `<div class="cald">${[...WD].map(x => `<i>${x}</i>`).join('')}${'<i></i>'.repeat(dow(ym + '-01'))}${Array.from({ length: +monthEnd(ym).slice(8) }, (_, k) => {
@@ -204,6 +206,7 @@ function homeBoss() {
     const wait = L.filter(x => x.signed && !x.paid), cnt = k => wait.filter(x => x.store === k).length;
     if (wait.length) rows.push(row('coin', 'tea', '借支簽好了', per(0, k => cnt(k) ? `${k} ${cnt(k)} 筆` : '') + '，等你確認匯款', wait.length + ' 筆', 'loan', 1));
   }
+  const LL = D.leadleft; if (LL && LL.n) rows.push(row('star', 'tea', '打幹部考核', `${+LL.p.slice(5)} 月期：` + [LL.lead && `幹部考核 ${LL.lead} 位`, LL.res && `儲備的員工考核 ${LL.res} 位`].filter(Boolean).join('、') + '還沒打', LL.n + ' 位', LL.lead ? 'kaolead' : 'kao', 1));
   if (D.talk) rows.push(row('star', 'blue', '考核還沒談', '幹部打好了，談完在你手機簽', D.talk + ' 位', 'kao', 1));
   if (D.chg) rows.push(row('week', 'sky', '班表有改', '名單複製好，貼到門市大群', D.chg + ' 次', 'pub', 1));
   if (D.slips) rows.push(row('slip', 'yam', '簽收單還沒簽', '要當面簽的，點進去選人', D.slips + ' 張', 'slip', 1));
@@ -224,7 +227,7 @@ function homeBoss() {
 const myRows = d => { const r = (SH.me || {})[d.slice(0, 7)]; if (!r) return { w: '載入中…' }; if (!r.v) return { w: r.soon ? '還沒接' : '沒讀到' }; return { L: r.v.filter(x => x.date === d).map(x => ({ ...x, t: parseT(x.time) })) }; };
 const shiftTxt = d => {
   const { w, L } = myRows(d); if (w) return [w, ''];
-  const W = L.filter(x => x.t).sort((a, b) => a.t.a - b.t.a); if (W.length) return [W.map(x => x.t.a >= 14 ? '晚班' : '早班').join('＋'), W.map(x => rng(x.t)).join('、'), W.map(x => x.store).find(s => s && s !== myStore())];
+  const W = L.filter(x => x.t).sort((a, b) => a.t.a - b.t.a); if (W.length) return [W.map(x => x.t.a >= 14 ? '晚班' : '早班').join('＋'), W.map(x => rng(x.t) + (W.length > 1 && x.store && x.store !== myStore() ? `（${x.store}）` : '')).join('、'), W.length > 1 ? '' : W.map(x => x.store).find(s => s && s !== myStore())];
   return L.length ? [L[0].status || '休', ''] : ['沒有班', '班表還沒發，或這天沒排'];
 };
 function homeMe() {
@@ -255,11 +258,11 @@ function homeMe() {
 
 // ---------- 各頁 ----------
 function pageSch() {
-  const { ym, d, n } = SS, p = n && who(n), mine = x => STORES.flatMap(s => dayOf(s, x)).find(y => y.n === n);
-  const cell = x => { if (n) { const w = mine(x); return w ? { c: w.a < 14 ? 'am' : 'pm1', x: hm(w.a) } : { x: pubd(STORES[0], x) || pubd(STORES[1], x) ? '休' : '' }; }
+  const { ym, d, n } = SS, p = n && who(n), mine = x => STORES.flatMap(s => dayOf(s, x)).filter(y => y.n === n);
+  const cell = x => { if (n) { const w = mine(x); return w.length ? shCell(w) : { x: pubd(STORES[0], x) || pubd(STORES[1], x) ? '休' : '' }; }
     const g = x >= today() ? [...new Set(STORES.flatMap(s => wins(s, x)).map(y => y.s[0]))].join('') : ''; return { c: pubd(STORES[0], x) || pubd(STORES[1], x) ? '' : 'wait', x: g, g: 1, l: g ? '，' + g + '要過去' : '' }; };
   const t = d === today() ? '今天要過去' : '這天要過去';
-  return head('兩店班表', '兩間一起看，點日期就換') + `<div class="body"><div class="box">${calHead(ym, n ? `${esc(n)}的 ${+ym.slice(5)} 月` : '')}${n ? `<div class="skb">${p ? `<p class="fine" style="margin:0 0 6px">職能${p.rated_on ? `，${p.rated_on.replace(/-/g, '/')} 評的` : '還沒評'}，只有你看得到。點一下就改。</p>${SKN.map((x, i) => `<div class="skr"><b>${x}</b><div class="seg">${SKV.map((v, j) => `<button data-sk="${i},${j}" aria-pressed="${!!p.s && p.s[i] === j}">${v}</button>`).join('')}</div></div>`).join('')}` : `<p class="fine" style="margin:0">${D.skill && D.skill.v ? '員工名單裡找不到這個名字，沒辦法評職能。' : '職能還沒接。'}</p>`}</div><button class="more" data-sp="">看全部人</button>` : ''}${calendar(ym, cell, n ? '' : d)}<p class="fine">${n ? '數字是幾點上班。' : '日期下面紅色的「熱」「鳳」，是那天要過去的店。白底是還沒發到新版的。'}</p></div>
+  return head('兩店班表', '兩間一起看，點日期就換') + `<div class="body"><div class="box">${calHead(ym, n ? `${esc(n)}的 ${+ym.slice(5)} 月` : '')}${n ? `<div class="skb">${p ? `<p class="fine" style="margin:0 0 6px">職能${p.rated_on ? `，${p.rated_on.replace(/-/g, '/')} 評的` : '還沒評'}，只有你看得到。點一下就改。</p>${SKN.map((x, i) => `<div class="skr"><b>${x}</b><div class="seg">${SKV.map((v, j) => `<button data-sk="${i},${j}" aria-pressed="${!!p.s && p.s[i] === j}">${v}</button>`).join('')}</div></div>`).join('')}` : `<p class="fine" style="margin:0">${D.skill && D.skill.v ? '員工名單裡找不到這個名字，沒辦法評職能。' : '職能還沒接。'}</p>`}</div><button class="more" data-sp="">看全部人</button>` : ''}${calendar(ym, cell, n ? '' : d)}<p class="fine">${n ? '數字是幾點上班。有兩個時間的，是那天早班、晚班都有。' : '日期下面紅色的「熱」「鳳」，是那天要過去的店。白底是還沒發到新版的。'}</p></div>
  <div class="sec"><h2>${md(d)}（${WD[dow(d)]}）${d === today() ? '今天' : ''}</h2><span>點名字看他整個月</span></div>${goBox(d, t)}${STORES.map(s => shiftMsg(s, ym) ? '' : line1(s, d)).join('')}
  <div class="box"><h3>怎麼算要過去</h3><p class="fine" style="margin-top:6px"><b>人少：</b>中午 11:00–13:30，熱河平日不到 5 人、假日不到 4 人，鳳山中山平日不到 4 人、假日不到 5 人；16:30–18:00 不到 3 人；18:00 以後平日不到 4 人、星期五六日不到 5 人。</p><p class="fine"><b>職能：</b>能自己煮茶或調飲的不到 2 位，或有新人但沒有人能帶。</p><p class="fine">連續 1 小時以上才會提醒。人數照班表算，外送出去的沒有扣掉。</p></div><button class="cta" data-go="pub">發班表</button></div>`;
 }
@@ -269,7 +272,7 @@ function pageShop() {
 }
 function pageMy() {
   const { ym, d } = SS, r = (SH.me || {})[ym] || {}, t = shiftTxt(d);
-  return asView() + head('我的班表', '含支援另一間店的班') + `<div class="body"><div class="box">${calHead(ym)}${r.v ? calendar(ym, x => { const w = myRows(x).L, g = w.find(y => y.t); return g ? { c: g.t.a < 14 ? 'am' : 'pm1', x: hm(g.t.a) } : { c: w.length ? '' : 'wait', x: w.length ? esc((w[0].status || '休').slice(0, 2)) : '' }; }, d) + '<p class="fine">黃色早班、藍色晚班，數字是幾點上班。白底是還沒發到新版的。</p>' : `<p class="fine">${r.soon ? '還沒接，先看舊版。' : r.v === undefined && !r.err && !r.no ? '載入中…' : '沒讀到，等一下再打開看看。'}</p>`}</div>${r.v ? `<div class="sec"><h2>${md(d)}（${WD[dow(d)]}）</h2></div><div class="box"><h3>${esc(t[0])}</h3><p style="margin:4px 0 0">${esc(t[1])}${t[2] ? `・在${esc(t[2])}` : ''}</p></div>` : ''}</div>`;
+  return asView() + head('我的班表', '含支援另一間店的班') + `<div class="body"><div class="box">${calHead(ym)}${r.v ? calendar(ym, x => { const w = myRows(x).L, g = w.filter(y => y.t).map(y => y.t); return g.length ? shCell(g) : { c: w.length ? '' : 'wait', x: w.length ? esc((w[0].status || '休').slice(0, 2)) : '' }; }, d) + '<p class="fine">黃色早班、藍色晚班，數字是幾點上班，有兩個時間就是那天兩個班都有。白底是還沒發到新版的。</p>' : `<p class="fine">${r.soon ? '還沒接，先看舊版。' : r.v === undefined && !r.err && !r.no ? '載入中…' : '沒讀到，等一下再打開看看。'}</p>`}</div>${r.v ? `<div class="sec"><h2>${md(d)}（${WD[dow(d)]}）</h2></div><div class="box"><h3>${esc(t[0])}</h3><p style="margin:4px 0 0">${esc(t[1])}${t[2] ? `・在${esc(t[2])}` : ''}</p></div>` : ''}</div>`;
 }
 function pageTodo() {
   const T = D.todo || {}, ym = today().slice(0, 7);
